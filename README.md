@@ -28,39 +28,72 @@
 
 要件の出典は Notion の[要件整理](https://app.notion.com/p/4392eb66163480e8a2dff1f63b2271de)と[初版の開発スケジュール](https://app.notion.com/p/4392eb66163481569ba7c5850a4d66fe)です。
 
-# ディレクトリ構成
+## ディレクトリ構成
 
+```text
 restaurant-voting-app/
-├── doc/ # 設計書
-│ └── database.drawio # DB設計書
-├── public/ # 静的ファイル
-├── src/
-│ ├── assets/ # 画像・アイコン
-│ ├── components/ # 共通コンポーネント
-│ ├── pages/ # 各画面
-│ ├── hooks/ # カスタムフック
-│ ├── types/ # 型定義
-│ ├── mocks/ # 仮データ
-│ ├── services/ # API通信
-│ ├── styles/ # 共通スタイル
-│ ├── App.tsx
-│ └── main.tsx
-├── package.json
+├── api/
+│   ├── package.json
+│   ├── package-lock.json
+│   ├── tsconfig.json
+│   └── src/             # バックエンドの実装予定先
+├── client/
+│   ├── package.json
+│   ├── package-lock.json
+│   ├── tsconfig.json
+│   ├── vite.config.ts
+│   ├── index.html
+│   ├── public/          # そのまま配信する静的ファイル
+│   └── src/             # フロントエンド
+│       ├── assets/      # 画像・アイコン
+│       ├── components/  # 共通コンポーネント
+│       ├── mocks/       # 店舗・グループ・投票の仮データ
+│       ├── pages/       # 各画面
+│       ├── types/       # TypeScript の型定義
+│       ├── App.tsx      # ルートコンポーネント
+│       └── main.tsx     # React のエントリーポイント
+├── doc/                 # 設計書と画面イメージ
+├── .gitignore
 └── README.md
+```
+
+### 設計資料
+
+- [DB設計書](doc/database.drawio)
+- [共通コンポーネント一覧](doc/components.md)・[コンポーネント設計書](doc/コンポーネント設計書.md)
+- [ホーム画面の詳細設計](doc/ホーム画面_詳細設計.md)・[画面イメージ](doc/image/)
 
 ## ローカルで起動する
 
-React + TypeScript + Vite を使用しています。Node.js 24 系と npm を用意し、クローンしたリポジトリのルートで実行してください。現時点では環境変数やデータベースの設定は不要です。
+Node.js 24 系と npm を使用します。フロントエンドと API は依存関係を別々に管理しています。以下の手順はそれぞれリポジトリのルートから始めてください。
+
+### フロントエンド（React + TypeScript + Vite）
+
+現時点では API の起動や環境変数、データベースの設定は不要です。
 
 ```sh
+cd client
 npm ci
 npm run dev
 ```
 
-ターミナルに表示された URL（通常は http://localhost:5173/ ）を開き、「お店決めアプリ」と表示されれば起動成功です。画面の編集は `src/App.tsx` から始められます。
+ターミナルに表示された URL（通常は http://localhost:5173/ ）を開きます。ホーム画面は [client/src/pages/home.tsx](client/src/pages/home.tsx) で編集できます。
 
 | コマンド            | 用途                                          |
 | ------------------- | --------------------------------------------- |
 | `npm run typecheck` | TypeScript の型をチェック                     |
 | `npm run build`     | 型チェック後、配信用ファイルを `dist/` に出力 |
 | `npm run preview`   | ビルド済みの画面をローカルで確認              |
+
+### API（Node.js + TypeScript）
+
+TypeScript の開発環境のみ用意しています。HTTP サーバーは未実装です。
+
+```sh
+cd api
+npm ci
+npm run typecheck
+npm run build
+```
+
+ビルドすると `api/src/` のコードが `api/dist/` に出力されます。
