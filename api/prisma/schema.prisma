@@ -8,3 +8,168 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+model User {
+  id          Int    @unique @default(autoincrement())
+  email       String @unique
+  password    String
+  profileImg  String
+  likes       Like[]
+  voted       Vote[]
+  belongsTo   Groups[]
+  review      Review[]
+  sendNotification Notification[] @relation("NotificationActor")
+  recieveNotificataion Notification[] @relation("NotificationReciepient")
+
+}
+
+model Restaurant {
+  id           Int    @unique @default(autoincrement())
+  name         String
+  address      Address?
+  access       String
+  genre        RestaurantGenre[]
+  stars        Int
+  reviews      Review[]
+  photos       Photo[]
+  telephone    String
+  reservation  Boolean
+  openingHours String
+  budget       String
+  payment  Payment[]
+  faclity Facility[]
+}
+
+model Address {
+  id              Int 
+  restaurant_id   Int @unique
+  country         String
+  prefecture      String
+  municipality    String
+  streetNumber    String
+  buildingName    String
+  floor           String
+
+  restaurant Restaurant @relation(fields: [restaurant_id], references: [id])
+}
+
+model Groups {
+  groupId         Int      @unique @default(autoincrement())
+  hostUserId      Int
+  members GroupMember[]
+  restaurants GroupCandidate[]
+  selected_candidate_id Int // @relation(fields:[selected_candidate_id].refernces:[id]
+  decided_by_user_id    Int // @relation(fields:[decided_by_user_id],references:[id]
+  decided_at            DateTime
+  heldAt      DateTime
+  expires     DateTime
+  participant Int
+  budget      String
+  meetAt      String
+  message     String
+  /// 投票受付中：0、投票締め切り済み：1、店舗決定済み：2
+  voteStatus  Int
+  user User @relation(fields: [hostUserId], references: [id])
+
+}
+
+model Like {
+  id           Int
+  userId       Int @unique
+  restaurantId Int @unique
+  user User @relation(fields: [userId], references: [id])
+}
+
+model Notification {
+  id           Int
+  group_id     Int      @unique 
+  // type: Type
+  is_read      Boolean
+  created_at   DateTime
+  recipientId Int
+  actorId      Int
+  reciepient User @relation("NotificationReciepient",fields:[recipientId],references:[id])
+  actor User @relation("NotificationActor", fields: [actorId], references: [id])
+}
+
+model Vote {
+  group_id     Int      
+  user_id      Int 
+  candidate_id Int 
+  created_at   DateTime
+  user User @relation(fields: [user_id], references: [id])
+
+  @@unique([user_id,group_id])
+}
+
+model GroupCandidate {
+  id               Int    @unique @default(autoincrement())
+  restaurant_id    Int    @unique 
+  group_id         Int    @unique 
+  url              String
+  memo             String
+  added_by_user_id Int
+
+  group Groups @relation(fields: [group_id],references: [groupId])
+}
+
+model GroupMember {
+  group_id  Int      @unique 
+  user_id   Int      @unique 
+  role      String
+  joined_at DateTime
+
+  group Groups @relation(fields: [group_id],references: [groupId])
+}
+
+model Genre {
+  genreId    Int      @unique @default(autoincrement())
+  name       String
+  restaurantGenre RestaurantGenre[]
+  created_at DateTime @default(now())
+}
+
+model RestaurantGenre {
+  genre_id      Int 
+  restaurant_id Int
+
+  genre Genre @relation(fields: [genre_id],references: [genreId])
+  restaurant Restaurant @relation(fields: [restaurant_id],references: [id])
+  @@unique([genre_id,restaurant_id]) 
+}
+
+model Review {
+  id         Int @unique
+  user_id    Int 
+  restaurant_id Int
+  content    String
+  created_at DateTime
+
+  user User @relation(fields: [user_id],references: [id])
+  restaurant Restaurant @relation(fields: [restaurant_id],references: [id])
+
+}
+
+model Photo {
+  id         Int @unique
+  url        String
+  created_at DateTime
+
+  restaurant Restaurant @relation(fields: [id],references: [id])
+}
+
+model Payment {
+  id            Int @unique
+  restaurant_id Int
+  name          String
+
+  restaurant    Restaurant @relation(fields: [restaurant_id],references: [id])
+}
+
+model Facility {
+  id            Int @unique
+  restaurant_id Int
+  name          String
+
+  restaurant    Restaurant @relation(fields: [restaurant_id],references: [id])
+}
