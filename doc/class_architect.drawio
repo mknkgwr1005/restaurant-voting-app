@@ -1,0 +1,19 @@
+<mxfile host="65bd71144e">
+    <diagram id="6Av623ilcUNhRYs2D9JF" name="ページ-1">
+        <mxGraphModel dx="1111" dy="1008" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="827" pageHeight="1169" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="ZiZeqICjCu5KaGLjaAH7-1" parent="1" style="swimlane;swimlaneCorners=1;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=30;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;whiteSpace=wrap;html=1;" value="Login" vertex="1">
+                    <mxGeometry height="190" width="270" x="100" y="440" as="geometry"/>
+                </mxCell>
+                <mxCell id="ZiZeqICjCu5KaGLjaAH7-5" parent="ZiZeqICjCu5KaGLjaAH7-1" style="rounded=0;whiteSpace=wrap;html=1;" value="state:&lt;div&gt;mailAddress: string&lt;/div&gt;&lt;div&gt;password:string&lt;/div&gt;&lt;div&gt;errorMsg:string&lt;/div&gt;&lt;div&gt;isLoading:boolean&lt;/div&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;div&gt;context:&lt;/div&gt;&lt;div&gt;login:useAuth&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="130" width="270" y="30" as="geometry"/>
+                </mxCell>
+                <mxCell id="ZiZeqICjCu5KaGLjaAH7-4" parent="ZiZeqICjCu5KaGLjaAH7-1" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=4;spacingRight=4;overflow=hidden;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;rotatable=0;whiteSpace=wrap;html=1;" value="login: void" vertex="1">
+                    <mxGeometry height="30" width="270" y="160" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+</mxfile>

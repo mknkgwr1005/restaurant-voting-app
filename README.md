@@ -87,7 +87,7 @@ npm run dev
 
 ### API（Node.js + TypeScript）
 
-TypeScript の開発環境のみ用意しています。HTTP サーバーは未実装です。
+TypeScript と Prisma の開発環境を用意しています。HTTP サーバーは未実装です。
 
 ```sh
 cd api
@@ -97,3 +97,35 @@ npm run build
 ```
 
 ビルドすると `api/src/` のコードが `api/dist/` に出力されます。
+
+### ローカル Supabase
+
+Docker 互換のコンテナ環境を起動してから、リポジトリのルートで実行します。Supabase CLI は API の開発依存に含まれます。初回起動時にコンテナイメージをダウンロードします。
+
+```sh
+cd api
+npm ci
+cp -n .env.example .env
+npm run db:start
+npm run db:check
+```
+
+`db:check` は API 側の `DATABASE_URL` を使い、Prisma 経由で PostgreSQL で `SELECT 1` を実行します。付属の接続先はローカル開発専用です。接続情報はフロントエンドに渡さないでください。
+
+- Studio は http://127.0.0.1:54323/ で開けます。
+- 状態確認には `npm run db:status`、停止には `npm run db:stop` を使います。状態表示に含まれるキーは共有しないでください。
+
+### Prisma
+
+アプリのテーブル定義は [schema.prisma](api/prisma/schema.prisma) で管理し、変更履歴は Prisma Migrate に統一します。まだアプリのモデルは定義していません。以下は `api/` で実行します。
+
+| コマンド | 用途 |
+| --- | --- |
+| `npm run db:validate` | スキーマを検証 |
+| `npm run db:generate` | Prisma Client を再生成（npm ci 時にも自動実行） |
+| `npm run db:migrate -- --name 変更名` | ローカル開発 DB にマイグレーションを作成・適用 |
+| `npm run db:studio` | Prisma Studio を起動 |
+
+モデルを変更したら検証、マイグレーション、再生成の順に実行します。生成先の `api/src/generated/prisma/` は Git 管理外です。マイグレーションは Git に含めます。
+
+API は `DATABASE_URL` を使用します。クラウドでトランザクションプーラーを使う場合は、Prisma CLI 用の直接接続先またはセッションプーラーの URL を `api/.env` の `DIRECT_URL` に設定してください。ローカルでは省略できます。開発用の `db:migrate` は本番 DB に対して実行しないでください。
