@@ -87,7 +87,7 @@ npm run dev
 
 ### API（Node.js + TypeScript）
 
-TypeScript と Prisma の開発環境を用意しています。HTTP サーバーは未実装です。
+[ログインAPI](doc/login_api.md) を Fastify と Prisma で実装しています。Node.js 24 と PostgreSQL を使用します。
 
 ```sh
 cd api
@@ -96,7 +96,15 @@ npm run typecheck
 npm run build
 ```
 
-ビルドすると `api/src/` のコードが `api/dist/` に出力されます。
+ビルドすると `api/src/` のコードが `api/dist/` に出力されます。`npm test` は実際の DB に接続せずにログインAPIを検証します。
+
+#### ログインAPIの起動
+
+1. `api/` で `cp -n .env.example .env` を実行し、`DATABASE_URL` を設定します。接続先には Prisma の User モデルに対応するテーブルが必要です。会員登録は未実装で、`User.password` には Argon2id のハッシュ文字列を想定しています。
+2. `JWT_SECRET` が未設定なら `openssl rand -hex 32` で生成した値を `api/.env` に設定します。環境ごとに異なる鍵を使用してください。
+3. ビルド後に `npm start` を実行します。既定の接続先は `POST http://127.0.0.1:3000/user/login` です。成功時は本文なしで Secure Cookie を返すため、ブラウザから利用する環境では HTTPS を用意してください。
+
+失敗回数はメールアドレス、パスワード、直接接続元 IP の組を一時的な HMAC 値に変換してプロセス内で管理します。直近60秒の10回目の認証失敗から10分間は同じ組を拒否します。パスワードを変えた試行は別集計で、プロセス再起動時には履歴が消えます。公開前に追加の試行制限、プロキシ経由の IP 判定、複数プロセス間の状態共有を検討してください。
 
 ### ローカル Supabase
 
