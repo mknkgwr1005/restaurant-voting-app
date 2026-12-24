@@ -1,11 +1,17 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { authApi, type AuthUser } from "../api/auth";
 
+const allowMock = import.meta.env.DEV &&
+  ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
+const mockKey = "auth.mock";
+const mockUser: AuthUser = { id: 1, email: "user1@example.com" };
+
 type AuthContextType = {
   user: AuthUser | null;
   authLoading: boolean;
   authError: boolean;
   login: (email: string, password: string) => Promise<void>;
+  mockLogin?: () => void;
   logout: () => Promise<void>;
 };
 
@@ -23,6 +29,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [authError, setAuthError] = useState(false);
 
   useEffect(() => {
+    if (allowMock && sessionStorage.getItem(mockKey)) {
+      setUser(mockUser);
+      setAuthLoading(false);
+      return;
+    }
+
     let active = true;
     authApi.getMe()
       .then((profile) => {
@@ -42,14 +54,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAuthError(false);
   }
 
+  const mockLogin = allowMock ? () => {
+    sessionStorage.setItem(mockKey, "1");
+    setUser(mockUser);
+    setAuthError(false);
+  } : undefined;
+
   async function logout() {
-    await authApi.logout();
+    if (allowMock && sessionStorage.getItem(mockKey)) {
+      sessionStorage.removeItem(mockKey);
+    } else {
+      await authApi.logout();
+    }
     setUser(null);
     setAuthError(false);
   }
 
   return (
-    <AuthContext.Provider value={{ user, authLoading, authError, login, logout }}>
+    <AuthContext.Provider value={{ user, authLoading, authError, login, mockLogin, logout }}>
       {children}
     </AuthContext.Provider>
   );

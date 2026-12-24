@@ -73,3 +73,11 @@
     text-align: left;
   }
 }
+
+.form button[type="button"] {
+  display: block;
+  margin: 16px auto 0;
+  background: transparent;
+  color: #862f1d;
+  border: 1px solid currentColor;
+}

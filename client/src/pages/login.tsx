@@ -8,7 +8,7 @@ export const Login = () => {
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
 
-  const { login } = useAuth();
+  const { login, mockLogin, authError } = useAuth();
   const [pending, setPending] = useState(false);
 
   const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
@@ -18,7 +18,6 @@ export const Login = () => {
     setMessage("");
     try {
       await login(email, password);
-      window.history.replaceState(null, "", "/");
     } catch (error) {
       const reason = isAxiosError(error) && error.response?.data?.error;
       setMessage(typeof reason === "string" ? reason : "ログインに失敗しました。");
@@ -64,7 +63,12 @@ export const Login = () => {
           />
         </label>
         <button type="submit" disabled={pending}>{pending ? "ログイン中…" : "ログイン"}</button>
-        <p role="status">{message}</p>
+        {import.meta.env.DEV && mockLogin && (
+          <button type="button" disabled={pending} onClick={mockLogin}>
+            モックでログイン
+          </button>
+        )}
+        <p role="status">{message || (authError && "ログイン状態を確認できませんでした。")}</p>
       </form>
     </div>
   );

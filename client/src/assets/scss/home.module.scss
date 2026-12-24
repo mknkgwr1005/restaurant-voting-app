@@ -1,0 +1,63 @@
+:global(body):has(.page) {
+  margin: 0;
+  background: #faf7f3;
+}
+
+.page {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  box-sizing: border-box;
+  padding: 72px 12px calc(116px + env(safe-area-inset-bottom));
+  font-family: system-ui, sans-serif;
+}
+
+.groups {
+  display: grid;
+  justify-items: center;
+  gap: 30px;
+
+  a {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    color: black;
+    text-decoration: none;
+    font-size: clamp(16px, 5vw, 20px);
+    font-weight: 700;
+
+    &:hover, &:focus-visible {
+      text-decoration: underline;
+      text-underline-offset: 5px;
+    }
+  }
+
+  svg {
+    flex: none;
+    width: 24px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+}
+
+.account {
+  position: absolute;
+  inset: 12px 16px auto;
+  text-align: right;
+  font: 13px/1.5 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+
+  a, button {
+    color: #534942;
+    font: inherit;
+    background: transparent;
+    border: none;
+    padding: 8px;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+}
