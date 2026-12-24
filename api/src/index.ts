@@ -13,6 +13,15 @@ const app = await buildApp({
       where: { email },
       select: { id: true, password: true },
     }),
+  registerUser: (username, email, password, profileImg) =>
+    prisma.user.create({
+      data: {
+        username,
+        email,
+        password,
+        profileImg,
+      },
+    }),
 });
 app.addHook("onClose", async () => {
   await prisma.$disconnect();

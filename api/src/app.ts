@@ -12,10 +12,10 @@ const loginCredentials = z.object({
   password: z.string().regex(/^[a-zA-Z0-9]{1,10}$/),
 });
 const registerCredentials = z.object({
-  username: z.string(),
+  username: z.string().min(1).max(20),
   email: z.email(),
   password: z.string().regex(/^[a-zA-Z0-9]{1,10}$/),
-  profileImgUrl: z.string(),
+  profileImg: z.url(),
 });
 const messages = {
   400: "エラーが発生しました。入力値を確かめてください。パスワードは半角英数字１０文字以内です。",
@@ -28,6 +28,12 @@ const lifetime = 86400;
 type Options = {
   findUser: (email: string) => Promise<{ id: number; password: string } | null>;
   findProfile: (id: number) => Promise<{ id: number; email: string } | null>;
+  registerUser: (
+    username: string,
+    email: string,
+    password: string,
+    profileImg: string,
+  ) => Promise<{ id: number; email: string } | null>;
   secret: string | undefined;
   now?: () => number;
 };
@@ -35,6 +41,7 @@ type Options = {
 export async function buildApp({
   findUser,
   findProfile,
+  registerUser,
   secret,
   now,
 }: Options) {
@@ -82,18 +89,17 @@ export async function buildApp({
 
       const email = input.data.email;
       const password = await hash(input.data.password);
-      const profileImg = input.data.profileImgUrl;
+      const profileImg = input.data.profileImg;
       const username = input.data.username;
 
-      await prisma.user.create({
-        data: {
-          username,
-          email,
-          password,
-          profileImg,
-        },
-      });
-      return reply.code(200).send();
+      try {
+        await registerUser(username, email, password, profileImg);
+        return reply.code(200).send();
+      } catch (err: any) {
+        if (err.code === "P2002") {
+          return reply.code(401).send({ error: messages[401] });
+        }
+      }
     },
   );
   app.post(
