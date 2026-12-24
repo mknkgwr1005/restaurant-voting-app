@@ -3,6 +3,11 @@ import { buildApp } from "./app.js";
 
 const app = await buildApp({
   secret: process.env.JWT_SECRET,
+  findProfile: (id) =>
+    prisma.user.findUnique({
+      where: { id },
+      select: { id: true, email: true },
+    }),
   findUser: (email) =>
     prisma.user.findUnique({
       where: { email },

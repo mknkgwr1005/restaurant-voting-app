@@ -2,7 +2,7 @@ import Fastify from "fastify";
 import cookie from "@fastify/cookie";
 import { randomBytes } from "node:crypto";
 import { hash, verify } from "argon2";
-import { SignJWT } from "jose";
+import { jwtVerify, SignJWT } from "jose";
 import { z } from "zod";
 import { LoginLimit } from "./login-limit.js";
 
@@ -20,11 +20,12 @@ const lifetime = 86400;
 
 type Options = {
   findUser: (email: string) => Promise<{ id: number; password: string } | null>;
+  findProfile: (id: number) => Promise<{ id: number; email: string } | null>;
   secret: string | undefined;
   now?: () => number;
 };
 
-export async function buildApp({ findUser, secret, now }: Options) {
+export async function buildApp({ findUser, findProfile, secret, now }: Options) {
   if (!secret || Buffer.byteLength(secret) < 32) {
     throw new Error(
       "JWT_SECRET に32バイト以上のランダムな署名鍵を設定してください",
@@ -96,5 +97,30 @@ export async function buildApp({ findUser, secret, now }: Options) {
         .send();
     },
   );
+  app.get("/user/find", async (request, reply) => {
+    reply.header("Cache-Control", "no-store");
+    const token = request.cookies.token;
+    if (!token) return reply.code(401).send();
+
+    const verified = await jwtVerify(token, key, {
+      algorithms: ["HS256"],
+      requiredClaims: ["sub", "exp"],
+    }).catch(() => null);
+    const id = Number(verified?.payload.sub);
+    if (!Number.isInteger(id) || id < 1 || id > 2147483647) {
+      return reply.code(401).send();
+    }
+
+    const user = await findProfile(id);
+    if (!user) return reply.code(401).send();
+    return { id: user.id, email: user.email };
+  });
+
+  app.post("/user/logout", async (_request, reply) => {
+    return reply
+      .clearCookie("token", { path: "/", httpOnly: true, secure: true, sameSite: "lax" })
+      .code(204)
+      .send();
+  });
   return app;
 }

@@ -17,6 +17,7 @@ before(async () => {
   app = await buildApp({
     secret,
     now: () => now,
+    findProfile: async (id) => id === 42 ? { id, email } : null,
     findUser: async (value) => {
       queries++;
       if (value === "error@example.com") throw new Error("DB failure");
@@ -142,4 +143,26 @@ test("500: DB errors are not disclosed or counted as login failures", async () =
 test("startup rejects missing or short signing secrets", async () => {
   for (const secret of [undefined, "short"])
     await assert.rejects(buildApp({ secret }), /JWT_SECRET/);
+});
+
+test("session lookup and logout use the login cookie", async () => {
+  const { cookies } = await login({ email, password });
+  const session = { token: cookies[0].value };
+  const me = await app.inject({ url: "/user/find", cookies: session });
+  assert.equal(me.statusCode, 200);
+  assert.deepEqual(me.json(), { id: 42, email });
+  const logout = await app.inject({
+    method: "POST", url: "/user/logout", cookies: session,
+  });
+  assert.equal(logout.statusCode, 204);
+  assert.equal(logout.cookies[0].name, "token");
+  assert.equal(logout.cookies[0].maxAge, 0);
+  assert.equal(logout.cookies[0].path, "/");
+});
+
+test("missing or invalid cookies return 401", async () => {
+  for (const cookies of [{}, { token: "invalid" }]) {
+    const response = await app.inject({ url: "/user/find", cookies });
+    assert.equal(response.statusCode, 401);
+  }
 });

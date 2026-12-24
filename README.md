@@ -45,7 +45,8 @@ restaurant-voting-app/
 │   ├── index.html
 │   ├── public/          # そのまま配信する静的ファイル
 │   └── src/             # フロントエンド
-│       ├── assets/      # 画像・アイコン
+│       ├── assets/      # 画像・アイコンなど
+│       │   └── scss/    # スタイルシート（SCSS）
 │       ├── components/  # 共通コンポーネント
 │       ├── mocks/       # 店舗・グループ・投票の仮データ
 │       ├── pages/       # 各画面
@@ -127,12 +128,12 @@ npm run db:check
 
 アプリのテーブル定義は [schema.prisma](api/prisma/schema.prisma) で管理し、変更履歴は Prisma Migrate に統一します。まだアプリのモデルは定義していません。以下は `api/` で実行します。
 
-| コマンド | 用途 |
-| --- | --- |
-| `npm run db:validate` | スキーマを検証 |
-| `npm run db:generate` | Prisma Client を再生成（npm ci 時にも自動実行） |
-| `npm run db:migrate -- --name 変更名` | ローカル開発 DB にマイグレーションを作成・適用 |
-| `npm run db:studio` | Prisma Studio を起動 |
+| コマンド                              | 用途                                            |
+| ------------------------------------- | ----------------------------------------------- |
+| `npm run db:validate`                 | スキーマを検証                                  |
+| `npm run db:generate`                 | Prisma Client を再生成（npm ci 時にも自動実行） |
+| `npm run db:migrate -- --name 変更名` | ローカル開発 DB にマイグレーションを作成・適用  |
+| `npm run db:studio`                   | Prisma Studio を起動                            |
 
 モデルを変更したら検証、マイグレーション、再生成の順に実行します。生成先の `api/src/generated/prisma/` は Git 管理外です。マイグレーションは Git に含めます。
 

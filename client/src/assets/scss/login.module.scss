@@ -1,0 +1,75 @@
+:global(body):has(.page) {
+  margin: 0;
+  background: #faf7f3;
+}
+
+.page {
+  min-height: 100svh;
+  box-sizing: border-box;
+  padding: 0 20px 32px;
+  text-align: center;
+  color: #171410;
+  font: 14px/1.4 system-ui, sans-serif;
+}
+
+.brand {
+  margin: 0;
+  padding-top: 16svh;
+  font-size: 16px;
+  line-height: 1.2;
+}
+
+.form {
+  max-width: 320px;
+  margin: clamp(48px, 23svh, 220px) auto 0;
+}
+
+.form h1 {
+  margin: 0 0 12px;
+  font-size: 20px;
+}
+
+.form label {
+  display: grid;
+  grid-template-columns: 106px minmax(0, 1fr);
+  align-items: center;
+  gap: 18px;
+  margin-top: 8px;
+}
+
+.form input {
+  min-width: 0;
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 20px;
+  background: white;
+  font-size: 16px;
+}
+
+.form button {
+  margin-top: 48px;
+  padding: 7px 20px;
+  border: 0;
+  border-radius: 20px;
+  color: white;
+  background: #a33e29;
+  font: inherit;
+  cursor: pointer;
+}
+
+.form button:hover {
+  background: #862f1d;
+}
+
+.form :focus-visible {
+  outline: 2px solid #a33e29;
+  outline-offset: 3px;
+}
+
+@media (max-width: 350px) {
+  .form label {
+    grid-template-columns: 1fr;
+    gap: 4px;
+    text-align: left;
+  }
+}
