@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "axios": "^1.23.0",
+    "fastify-bcrypt": "^1.0.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

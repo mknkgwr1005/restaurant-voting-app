@@ -3,12 +3,19 @@ import cookie from "@fastify/cookie";
 import { randomBytes } from "node:crypto";
 import { hash, verify } from "argon2";
 import { jwtVerify, SignJWT } from "jose";
-import { z } from "zod";
+import { input, z } from "zod";
 import { LoginLimit } from "./login-limit.js";
+import { prisma } from "./prisma.js";
 
-const credentials = z.object({
+const loginCredentials = z.object({
   email: z.email(),
   password: z.string().regex(/^[a-zA-Z0-9]{1,10}$/),
+});
+const registerCredentials = z.object({
+  username: z.string(),
+  email: z.email(),
+  password: z.string().regex(/^[a-zA-Z0-9]{1,10}$/),
+  profileImgUrl: z.string(),
 });
 const messages = {
   400: "エラーが発生しました。入力値を確かめてください。パスワードは半角英数字１０文字以内です。",
@@ -25,7 +32,12 @@ type Options = {
   now?: () => number;
 };
 
-export async function buildApp({ findUser, findProfile, secret, now }: Options) {
+export async function buildApp({
+  findUser,
+  findProfile,
+  secret,
+  now,
+}: Options) {
   if (!secret || Buffer.byteLength(secret) < 32) {
     throw new Error(
       "JWT_SECRET に32バイト以上のランダムな署名鍵を設定してください",
@@ -50,23 +62,47 @@ export async function buildApp({ findUser, findProfile, secret, now }: Options) 
     return reply.code(status).send({ error: messages[status] });
   });
 
+  const validate = async (request: any, reply: any) => {
+    const body = request.body as Record<string, unknown> | null;
+    if (typeof body?.email === "string" && typeof body.password === "string") {
+      const id = limit.fingerprint(request.ip, body.email, body.password);
+      if (limit.locked(id))
+        return reply.code(429).send({ error: messages[429] });
+    }
+  };
+
+  app.post(
+    "/user/register",
+    {
+      preValidation: validate,
+    },
+    async (request, reply) => {
+      const input = registerCredentials.safeParse(request.body);
+      if (!input.success) return reply.code(400).send({ error: messages[400] });
+
+      const email = input.data.email;
+      const password = await hash(input.data.password);
+      const profileImg = input.data.profileImgUrl;
+      const username = input.data.username;
+
+      await prisma.user.create({
+        data: {
+          username,
+          email,
+          password,
+          profileImg,
+        },
+      });
+      return reply.code(200).send();
+    },
+  );
   app.post(
     "/user/login",
     {
-      preValidation: async (request, reply) => {
-        const body = request.body as Record<string, unknown> | null;
-        if (
-          typeof body?.email === "string" &&
-          typeof body.password === "string"
-        ) {
-          const id = limit.fingerprint(request.ip, body.email, body.password);
-          if (limit.locked(id))
-            return reply.code(429).send({ error: messages[429] });
-        }
-      },
+      preValidation: validate,
     },
     async (request, reply) => {
-      const input = credentials.safeParse(request.body);
+      const input = loginCredentials.safeParse(request.body);
       if (!input.success) return reply.code(400).send({ error: messages[400] });
 
       const { email, password } = input.data;
@@ -118,7 +154,12 @@ export async function buildApp({ findUser, findProfile, secret, now }: Options) 
 
   app.post("/user/logout", async (_request, reply) => {
     return reply
-      .clearCookie("token", { path: "/", httpOnly: true, secure: true, sameSite: "lax" })
+      .clearCookie("token", {
+        path: "/",
+        httpOnly: true,
+        secure: true,
+        sameSite: "lax",
+      })
       .code(204)
       .send();
   });
