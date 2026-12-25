@@ -16,6 +16,7 @@
     "db:update": "prisma validate && prisma migrate dev",
     "postdb:update": "prisma generate",
     "db:studio": "prisma studio",
+    "db:seed": "npm run build && prisma db seed",
     "start": "node dist/index.js",
     "test": "npm run build && node --test test/*.test.mjs"
   },
