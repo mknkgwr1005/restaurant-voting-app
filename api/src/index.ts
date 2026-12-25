@@ -33,6 +33,6 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
 }
 const address = await app.listen({
   port: Number(process.env.PORT ?? 3000),
-  host: "127.0.0.1",
+  host: process.env.RENDER === "true" ? "0.0.0.0" : "127.0.0.1",
 });
 console.log("API listening:", address);
