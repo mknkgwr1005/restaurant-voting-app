@@ -62,7 +62,10 @@ export const Login = () => {
             required
           />
         </label>
-        <button type="submit" disabled={pending}>{pending ? "ログイン中…" : "ログイン"}</button>
+        <div className={styles.actions}>
+          <button type="submit" disabled={pending}>{pending ? "ログイン中…" : "ログイン"}</button>
+          <a href="/user/register">新規登録</a>
+        </div>
         {import.meta.env.DEV && mockLogin && (
           <button type="button" disabled={pending} onClick={mockLogin}>
             モックでログイン

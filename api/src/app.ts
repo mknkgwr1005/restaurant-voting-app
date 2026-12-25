@@ -1,6 +1,8 @@
 import Fastify from "fastify";
 import cookie from "@fastify/cookie";
-import { randomBytes } from "node:crypto";
+import multipart from "@fastify/multipart";
+import { randomBytes, randomUUID } from "node:crypto";
+import { imageLimit, prepareImage, type profileStorage } from "./storage.js";
 import { hash, verify } from "argon2";
 import { jwtVerify, SignJWT } from "jose";
 import { z } from "zod";
@@ -43,11 +45,10 @@ const loginCredentials = z.object({
   password: z.string().regex(/^[a-zA-Z0-9]{1,10}$/),
 });
 const registerCredentials = z.object({
-  username: z.string().min(1).max(20),
+  username: z.string().trim().min(1).max(20),
   email: z.email(),
   password: z.string().regex(/^[a-zA-Z0-9]{1,10}$/),
-  profileImg: z.url(),
-});
+}).strict();
 const messages = {
   400: "エラーが発生しました。入力値を確かめてください。パスワードは半角英数字１０文字以内です。",
   401: "メールアドレスもしくはパスワードが間違っています。",
@@ -57,6 +58,7 @@ const messages = {
 const lifetime = 86400;
 
 type Options = {
+  storage?: ReturnType<typeof profileStorage>;
   groupDb?: Pick<typeof prisma, "user" | "groups">;
   findUser: (email: string) => Promise<{ id: number; password: string } | null>;
   findProfile: (id: number) => Promise<{ id: number; email: string } | null>;
@@ -71,6 +73,7 @@ type Options = {
 };
 
 export async function buildApp({
+  storage,
   groupDb,
   findUser,
   findProfile,
@@ -88,6 +91,7 @@ export async function buildApp({
   const limit = new LoginLimit(now);
   const app = Fastify({ bodyLimit: 16_384 });
   app.register(cookie);
+  app.register(multipart);
   const timer = setInterval(() => limit.prune(), 60_000).unref();
   app.addHook("onClose", async () => {
     clearInterval(timer);
@@ -111,30 +115,61 @@ export async function buildApp({
     }
   };
 
-  app.post(
-    "/user/register",
-    {
-      preValidation: validate,
-    },
-    async (request, reply) => {
-      const input = registerCredentials.safeParse(request.body);
-      if (!input.success) return reply.code(400).send({ error: messages[400] });
-
-      const email = input.data.email;
-      const password = await hash(input.data.password);
-      const profileImg = input.data.profileImg;
-      const username = input.data.username;
-
-      try {
-        await registerUser(username, email, password, profileImg);
-        return reply.code(200).send();
-      } catch (err: any) {
-        if (err.code === "P2002") {
-          return reply.code(401).send({ error: messages[401] });
+  app.post("/user/register", async (request, reply) => {
+    const invalid = () => reply.code(400).send({ error: "入力内容とプロフィール画像を確認してください。" });
+    if (!request.isMultipart()) return invalid();
+    const fields: Record<string, unknown> = Object.create(null);
+    let file: Buffer | undefined;
+    let mime = "";
+    try {
+      const limits = { files: 1, fields: 3, parts: 4, fileSize: imageLimit + 1, fieldSize: 1024 };
+      for await (const part of request.parts({ limits })) {
+        if (part.type === "file") {
+          if (part.fieldname !== "profileImg" || file) return invalid();
+          file = await part.toBuffer();
+          mime = part.mimetype;
+          if (file.length > imageLimit || part.file.truncated)
+            return reply.code(413).send({ error: "画像は5MB以下にしてください。" });
+        } else {
+          if (part.valueTruncated || part.fieldnameTruncated) return invalid();
+          fields[part.fieldname] = part.value;
         }
       }
-    },
-  );
+    } catch (err) {
+      if (err instanceof app.multipartErrors.RequestFileTooLargeError)
+        return reply.code(413).send({ error: "画像は5MB以下にしてください。" });
+      return invalid();
+    }
+    const input = registerCredentials.safeParse(fields);
+    if (!input.success || !file) return invalid();
+    const { email, password, username } = input.data;
+    if (limit.locked(limit.fingerprint(request.ip, email, password)))
+      return reply.code(429).send({ error: messages[429] });
+    const image = await prepareImage(file, mime);
+    if (!image) return invalid();
+    if (!storage) return reply.code(503).send({ error: "画像保存の設定が必要です。" });
+    const path = randomUUID() + ".webp";
+    const passwordHash = await hash(password);
+    try {
+      await storage.upload(path, image);
+    } catch {
+      return reply.code(503).send({ error: "画像を保存できませんでした。" });
+    }
+    try {
+      const user = await registerUser(username, email, passwordHash, path);
+      if (!user) throw new Error("会員登録に失敗しました。");
+      return reply.code(200).send();
+    } catch (err) {
+      try {
+        await storage.remove(path);
+      } catch {
+        console.error("プロフィール画像の削除に失敗しました。", path);
+      }
+      if (err instanceof Object && "code" in err && err.code === "P2002")
+        return reply.code(401).send({ error: "このメールアドレスはすでに登録されています。" });
+      throw err;
+    }
+  });
   app.post(
     "/user/login",
     {

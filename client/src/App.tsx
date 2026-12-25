@@ -4,6 +4,7 @@ import { useAuth } from "./context/auth";
 import { useGroup } from "./context/group";
 import { Home } from "./pages/home";
 import { Login } from "./pages/login";
+import { Register } from "./pages/register";
 import { GroupRegister } from "./pages/groupRegister";
 import { GroupResultPage } from "./pages/groupResult";
 
@@ -16,9 +17,10 @@ export default function App() {
   useEffect(() => {
     if (authLoading) return;
     const path = window.location.pathname;
-    if (!user && path !== "/login") {
+    const publicPage = path === "/login" || path === "/user/register";
+    if (!user && !publicPage) {
       window.history.replaceState(null, "", "/login");
-    } else if (user && path === "/login") {
+    } else if (user && publicPage) {
       window.history.replaceState(null, "", "/");
     }
   }, [authLoading, user]);
@@ -38,7 +40,7 @@ export default function App() {
   if (authLoading) return <main role="status">ログイン状態を確認中…</main>;
 
   const path = window.location.pathname;
-  if (!user) return <main><Login /></main>;
+  if (!user) return <main>{path === "/user/register" ? <Register /> : <Login />}</main>;
 
   if (path === "/group/register") {
     if (group) return <GroupResultPage groupId={group.groupId} />;

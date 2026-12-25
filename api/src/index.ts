@@ -1,7 +1,9 @@
 import { prisma } from "./prisma.js";
 import { buildApp } from "./app.js";
+import { profileStorage } from "./storage.js";
 
 const app = await buildApp({
+  storage: profileStorage(process.env.SUPABASE_URL, process.env.SUPABASE_SECRET_KEY),
   secret: process.env.JWT_SECRET,
   findProfile: (id) =>
     prisma.user.findUnique({

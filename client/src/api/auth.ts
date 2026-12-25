@@ -5,6 +5,10 @@ import type { User } from "../types/User";
 export type AuthUser = Pick<User, "id" | "email">;
 
 export const authApi = {
+  async register(input: FormData) {
+    await apiClient.post("/user/register", input);
+  },
+
   async getMe() {
     try {
       const { data } = await apiClient.get<AuthUser>("/user/find");
