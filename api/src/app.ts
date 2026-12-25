@@ -3,9 +3,22 @@ import cookie from "@fastify/cookie";
 import { randomBytes } from "node:crypto";
 import { hash, verify } from "argon2";
 import { jwtVerify, SignJWT } from "jose";
-import { input, z } from "zod";
+import { z } from "zod";
 import { LoginLimit } from "./login-limit.js";
-import { prisma } from "./prisma.js";
+import type { prisma } from "./prisma.js";
+
+const userId = z.int32().positive();
+const dateTime = z.iso.datetime().transform(value => new Date(value));
+const registration = z.object({
+  groupName: z.string().trim().min(1),
+  hostUserId: userId,
+  members: z.array(userId),
+  heldAt: dateTime,
+  expires: dateTime,
+  budget: z.int().positive(),
+  meetAt: z.string().trim().min(1),
+  message: z.string().max(100).optional(),
+});
 
 const loginCredentials = z.object({
   email: z.email(),
@@ -26,6 +39,7 @@ const messages = {
 const lifetime = 86400;
 
 type Options = {
+  groupDb?: Pick<typeof prisma, "user" | "groups">;
   findUser: (email: string) => Promise<{ id: number; password: string } | null>;
   findProfile: (id: number) => Promise<{ id: number; email: string } | null>;
   registerUser: (
@@ -39,6 +53,7 @@ type Options = {
 };
 
 export async function buildApp({
+  groupDb,
   findUser,
   findProfile,
   registerUser,
@@ -139,10 +154,8 @@ export async function buildApp({
         .send();
     },
   );
-  app.get("/user/find", async (request, reply) => {
-    reply.header("Cache-Control", "no-store");
-    const token = request.cookies.token;
-    if (!token) return reply.code(401).send();
+  async function currentUser(token?: string) {
+    if (!token) return null;
 
     const verified = await jwtVerify(token, key, {
       algorithms: ["HS256"],
@@ -150,12 +163,71 @@ export async function buildApp({
     }).catch(() => null);
     const id = Number(verified?.payload.sub);
     if (!Number.isInteger(id) || id < 1 || id > 2147483647) {
-      return reply.code(401).send();
+      return null;
     }
+    return findProfile(id);
+  }
 
-    const user = await findProfile(id);
+  app.get("/user/find", async (request, reply) => {
+    reply.header("Cache-Control", "no-store");
+    const user = await currentUser(request.cookies.token);
     if (!user) return reply.code(401).send();
     return { id: user.id, email: user.email };
+  });
+
+  async function database() {
+    return groupDb ?? (await import("./prisma.js")).prisma;
+  }
+
+  app.get("/group/members", async (request, reply) => {
+    reply.header("Cache-Control", "no-store");
+    const user = await currentUser(request.cookies.token);
+    if (!user) return reply.code(401).send();
+    const db = await database();
+    return db.user.findMany({
+      where: { id: { not: user.id } },
+      select: { id: true, username: true },
+      orderBy: [{ username: "asc" }, { id: "asc" }],
+    });
+  });
+
+  app.post("/group/register", async (request, reply) => {
+    const user = await currentUser(request.cookies.token);
+    if (!user) return reply.code(401).send();
+    const input = registration.safeParse(request.body);
+    if (!input.success)
+      return reply.code(400).send({ error: "グループの入力内容を確認してください。" });
+    const { hostUserId, members, budget, message, ...details } = input.data;
+    if (hostUserId !== user.id)
+      return reply.code(403).send({ error: "幹事がログインユーザーと一致しません。" });
+    if (details.expires <= new Date() || details.expires >= details.heldAt)
+      return reply.code(400).send({ error: "投票締め切りは現在より後、開催日時より前に設定してください。" });
+
+    const ids = [...new Set([user.id, ...members])];
+    if (ids.length < 2)
+      return reply.code(400).send({ error: "メンバーを選択してください。" });
+    const db = await database();
+    const count = await db.user.count({ where: { id: { in: ids } } });
+    if (count !== ids.length)
+      return reply.code(400).send({ error: "存在しないメンバーが含まれています。" });
+
+    const joined_at = new Date();
+    await db.groups.create({
+      data: {
+        ...details,
+        hostUserId: user.id,
+        participant: ids.length,
+        budget: String(budget),
+        message: message ?? "",
+        voteStatus: 0,
+        members: {
+          create: ids.map(user_id => ({
+            user_id, joined_at, role: user_id === user.id ? "host" : "member",
+          })),
+        },
+      },
+    });
+    return reply.code(200).send();
   });
 
   app.post("/user/logout", async (_request, reply) => {

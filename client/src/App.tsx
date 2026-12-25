@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useAuth } from "./context/auth";
 import { Home } from "./pages/home";
 import { Login } from "./pages/login";
+import { GroupRegister } from "./pages/groupRegister";
 
 export default function App() {
   const { user, authLoading, logout } = useAuth();
@@ -36,11 +37,12 @@ export default function App() {
   const path = window.location.pathname;
   if (!user) return <main><Login /></main>;
 
-  if (path === "/group/register" || path === "/group/find") {
+  if (path === "/group/register") return <GroupRegister hostUserId={user.id} />;
+  if (path === "/group/find") {
     return (
       <main className={styles.page}>
         <div>
-          <h1>{path === "/group/register" ? "新規グループを作成" : "作成したグループを確認"}</h1>
+          <h1>作成したグループを確認</h1>
           <p>この画面は準備中です。</p>
           <a href="/">ホームに戻る</a>
         </div>

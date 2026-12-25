@@ -18,6 +18,7 @@ model User {
   likes       Like[]
   voted       Vote[]
   belongsTo   Groups[]
+  memberships GroupMember[]
   review      Review[]
   sendNotification Notification[] @relation("NotificationActor")
   recieveNotificataion Notification[] @relation("NotificationReciepient")
@@ -55,13 +56,14 @@ model Address {
 }
 
 model Groups {
+  groupName       String
   groupId         Int      @unique @default(autoincrement())
   hostUserId      Int
   members GroupMember[]
   restaurants GroupCandidate[]
-  selected_candidate_id Int // @relation(fields:[selected_candidate_id].refernces:[id]
-  decided_by_user_id    Int // @relation(fields:[decided_by_user_id],references:[id]
-  decided_at            DateTime
+  selected_candidate_id Int?
+  decided_by_user_id    Int?
+  decided_at            DateTime?
   heldAt      DateTime
   expires     DateTime
   participant Int
@@ -115,8 +117,11 @@ model GroupCandidate {
 }
 
 model GroupMember {
-  group_id  Int      @unique 
-  user_id   Int      @unique 
+  group_id  Int
+  user_id   Int
+  user      User @relation(fields: [user_id], references: [id])
+
+  @@unique([group_id, user_id])
   role      String
   joined_at DateTime
 

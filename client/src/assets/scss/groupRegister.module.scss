@@ -1,0 +1,107 @@
+:global(body):has(.page) {
+  margin: 0;
+  background: #faf7f3;
+}
+
+.page {
+  max-width: 540px;
+  margin: auto;
+  padding: 0 clamp(14px, 5vw, 24px) calc(110px + env(safe-area-inset-bottom));
+  font: 14px/1.5 system-ui, sans-serif;
+  color: #231c1b;
+
+  header {
+    position: sticky;
+    top: 0;
+    background: #faf7f3;
+    display: flex;
+    flex-wrap: wrap;
+    p { flex-basis: 100%; margin: 4px 0; }
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 0;
+    margin-bottom: 36px;
+  }
+  h1 { font-size: clamp(16px, 4.4vw, 21px); }
+  h2 { font-size: 16px; margin: 24px 0 8px; }
+  header button {
+    background: #d83342;
+    color: white;
+    border: 0;
+    border-radius: 24px;
+    font: inherit;
+    font-weight: bold;
+    padding: 9px 16px;
+    cursor: pointer;
+    white-space: nowrap;
+    &:disabled { opacity: .55; cursor: default; }
+  }
+  fieldset { margin: 0 0 24px; padding: 0; border: none; min-width: 0; }
+  input, select, textarea {
+    scroll-margin-block: 140px 80px;
+    font: inherit;
+    font-weight: normal;
+    box-sizing: border-box;
+    min-width: 0;
+    width: 100%;
+    border: none;
+    border-radius: 20px;
+    padding: 9px 12px;
+    background: white;
+    color: inherit;
+  }
+  input[type="checkbox"] {
+    width: 20px;
+    height: 20px;
+    margin-left: auto;
+    flex: none;
+    accent-color: #d83342;
+  }
+  p { font-size: 13px; }
+  [role="alert"] { color: #ad1524; }
+  a { color: #873044; }
+}
+
+.name, .member {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: bold;
+  padding: 10px 0;
+  overflow-wrap: anywhere;
+  span {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    background: #e5dfdc;
+    border-radius: 50%;
+  }
+}
+.name {
+  background: #fbe8e2;
+  padding: 21px 10px;
+  span { background: #ffcec6; font-size: 20px; }
+  input { background: transparent; padding: 8px 0; }
+}
+.member {
+  cursor: pointer;
+  &:has(:checked) span { background: #ffcec6; }
+}
+.details {
+  display: grid;
+  gap: 14px;
+  h2 { font-size: 13px; }
+  label {
+    display: grid;
+    grid-template-columns: 34% minmax(0, 1fr);
+    align-items: center;
+    font-weight: bold;
+    font-size: 13px;
+    @media (max-width: 375px) {
+      grid-template-columns: 1fr;
+      gap: 4px;
+    }
+  }
+}
