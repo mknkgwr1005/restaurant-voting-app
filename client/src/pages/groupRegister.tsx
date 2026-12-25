@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { isAxiosError } from "axios";
 import { groupApi } from "../api/group";
+import { useGroup } from "../context/group";
 import { FooterNavigation } from "../components/FooterNavigation";
 import type { Member } from "../types/GroupRegister";
 import styles from "../assets/scss/groupRegister.module.scss";
@@ -14,11 +15,13 @@ function errorMessage(error: unknown, fallback: string) {
   return fallback;
 }
 
-export function GroupRegister({ hostUserId }: { hostUserId: number }) {
+type Props = { hostUserId: number; onCreated: (groupId: number) => void };
+
+export function GroupRegister({ hostUserId, onCreated }: Props) {
   const [members, setMembers] = useState<Member[]>();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
-  const [created, setCreated] = useState(false);
+  const { setGroup } = useGroup();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -56,7 +59,7 @@ export function GroupRegister({ hostUserId }: { hostUserId: number }) {
     setPending(true);
     setError("");
     try {
-      await groupApi.register({
+      const group = await groupApi.register({
         hostUserId,
         members: selected,
         groupName: value("groupName"),
@@ -66,8 +69,8 @@ export function GroupRegister({ hostUserId }: { hostUserId: number }) {
         meetAt: value("meetAt"),
         message: value("message"),
       });
-      setCreated(true);
-      window.scrollTo(0, 0);
+      setGroup(group);
+      onCreated(group.groupId);
     } catch (err) {
       setError(errorMessage(err, "グループを作成できませんでした。"));
     } finally {
@@ -77,9 +80,6 @@ export function GroupRegister({ hostUserId }: { hostUserId: number }) {
 
   return (
     <main className={styles.page}>
-      {created ? (
-        <h1 role="status">グループを作成しました</h1>
-      ) : (
         <form onSubmit={submit}>
           <header>
             <h1>グループプロフィール作成</h1>
@@ -153,7 +153,6 @@ export function GroupRegister({ hostUserId }: { hostUserId: number }) {
             ))}
           </fieldset>
         </form>
-      )}
       <a href="/">ホームに戻る</a>
       <FooterNavigation />
     </main>

@@ -20,16 +20,16 @@ POST
 
 Content-Type: application/json
 
-| 項目 | 型 | 必須 | 説明 |
-| --- | --- | --- | --- |
-| groupName | string | 〇 | グループ名 |
-| hostUserId | number | 〇 | 幹事のユーザーID |
-| members | number[] | 〇 | 選択したユーザーのID一覧 |
-| heldAt | string | 〇 | 開催日時（ISO 8601形式、UTC） |
-| expires | string | 〇 | 投票締め切り日時（ISO 8601形式、UTC） |
-| budget | number | 〇 | 1人あたりの予算（円） |
-| meetAt | string | 〇 | 集合場所 |
-| message | string | | メッセージ（100文字以内） |
+| 項目       | 型       | 必須 | 説明                                  |
+| ---------- | -------- | ---- | ------------------------------------- |
+| groupName  | string   | 〇   | グループ名                            |
+| hostUserId | number   | 〇   | 幹事のユーザーID                      |
+| members    | number[] | 〇   | 選択したユーザーのID一覧              |
+| heldAt     | string   | 〇   | 開催日時（ISO 8601形式、UTC）         |
+| expires    | string   | 〇   | 投票締め切り日時（ISO 8601形式、UTC） |
+| budget     | number   | 〇   | 1人あたりの予算（円）                 |
+| meetAt     | string   | 〇   | 集合場所                              |
+| message    | string   |      | メッセージ（100文字以内）             |
 
 ## 処理内容
 
@@ -45,6 +45,7 @@ Content-Type: application/json
 6. グループとメンバーを一括で登録する。いずれかの登録に失敗した場合は両方の登録を取り消す。
    - Groupsには幹事を含む参加人数、文字列に変換した予算、投票受付中を示す `voteStatus = 0` を保存する。メッセージの省略時は空文字を保存する。
    - GroupMemberには幹事を `host`、ほかの参加者を `member` として登録し、参加日時を記録する。
+7. DBから返ってきたグループ情報をcontextに保存し、共通コンポーネントとして扱う。そのcontextを使用して、各画面を作成できるようにする。
 
 ## 使用テーブル
 
@@ -54,10 +55,10 @@ Content-Type: application/json
 
 ## レスポンス
 
-| ステータス | レスポンスボディ | 発生条件 |
-| --- | --- | --- |
-| 200 OK | なし | グループとメンバーの登録成功 |
-| 400 Bad Request | `error` に入力エラーの内容を返す | 必須項目不足、型・日時の不正、メンバーの未選択・不存在など |
-| 401 Unauthorized | なし | 未ログイン、認証情報が無効、ログインユーザーが存在しない場合 |
-| 403 Forbidden | `{"error":"幹事がログインユーザーと一致しません。"}` | 幹事IDとログインユーザーIDの不一致 |
-| 500 Internal Server Error | `{"error":"エラーが発生しました。サポートにご連絡ください。"}` | DB接続エラーなどの予期しないエラー |
+| ステータス                | レスポンスボディ                                                          | 発生条件                                                     |
+| ------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| 200 OK                    | groupId,groupName,hostUserId,members,heldAt,expires,budget,meetAt,message | グループとメンバーの登録成功                                 |
+| 400 Bad Request           | `error` に入力エラーの内容を返す                                          | 必須項目不足、型・日時の不正、メンバーの未選択・不存在など   |
+| 401 Unauthorized          | なし                                                                      | 未ログイン、認証情報が無効、ログインユーザーが存在しない場合 |
+| 403 Forbidden             | `{"error":"幹事がログインユーザーと一致しません。"}`                      | 幹事IDとログインユーザーIDの不一致                           |
+| 500 Internal Server Error | `{"error":"エラーが発生しました。サポートにご連絡ください。"}`            | DB接続エラーなどの予期しないエラー                           |

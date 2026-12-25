@@ -31,6 +31,12 @@ before(async () => {
       groups: { create: async ({ data }) => {
         if (data.message === "failure") throw new Error("private");
         saved = data;
+        return {
+          ...data, groupId: 7,
+          members: data.members.create.map(({ user_id: id }) => ({
+            user: { id, username: "user" + id },
+          })),
+        };
       } },
     },
   });
@@ -60,7 +66,9 @@ test("invalid fields and nonexistent members prevent writes", async () => {
 test("one nested write includes the host and each member once", async () => {
   const result = await register({});
   assert.equal(result.statusCode, 200);
-  assert.equal(result.body, "");
+  assert.equal(result.json().groupId, 7);
+  assert.equal(result.json().budget, 3000);
+  assert.deepEqual(result.json().members.map(m => m.id), [1, 2, 3]);
   assert.equal(saved.budget, "3000");
   assert.equal(saved.participant, 3);
   assert.equal(saved.heldAt.toISOString(), group.heldAt);

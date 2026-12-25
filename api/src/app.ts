@@ -6,6 +6,24 @@ import { jwtVerify, SignJWT } from "jose";
 import { z } from "zod";
 import { LoginLimit } from "./login-limit.js";
 import type { prisma } from "./prisma.js";
+import type { Prisma } from "./generated/prisma/client.js";
+
+const groupSelect = {
+  groupId: true, groupName: true, hostUserId: true,
+  heldAt: true, expires: true, budget: true, meetAt: true, message: true,
+  members: {
+    orderBy: { user_id: "asc" },
+    select: { user: { select: { id: true, username: true } } },
+  },
+} satisfies Prisma.GroupsSelect;
+
+function groupResponse(group: Prisma.GroupsGetPayload<{ select: typeof groupSelect }>) {
+  return {
+    ...group,
+    budget: Number(group.budget),
+    members: group.members.map(({ user }) => user),
+  };
+}
 
 const userId = z.int32().positive();
 const dateTime = z.iso.datetime().transform(value => new Date(value));
@@ -191,6 +209,25 @@ export async function buildApp({
     });
   });
 
+  app.get("/group/membership", async (request, reply) => {
+    reply.header("Cache-Control", "no-store");
+    const user = await currentUser(request.cookies.token);
+    if (!user) return reply.code(401).send();
+    const query = z.object({
+      groupId: z.string().regex(/^[1-9]\d*$/).transform(Number).pipe(userId),
+    }).safeParse(request.query);
+    if (!query.success)
+      return reply.code(400).send({ error: "グループIDを確認してください。" });
+    const db = await database();
+    const group = await db.groups.findUnique({
+      where: { groupId: query.data.groupId },
+      select: groupSelect,
+    });
+    if (!group || group.hostUserId !== user.id)
+      return reply.code(403).send({ error: "幹事がログインユーザーと一致しません。" });
+    return groupResponse(group);
+  });
+
   app.post("/group/register", async (request, reply) => {
     const user = await currentUser(request.cookies.token);
     if (!user) return reply.code(401).send();
@@ -212,7 +249,8 @@ export async function buildApp({
       return reply.code(400).send({ error: "存在しないメンバーが含まれています。" });
 
     const joined_at = new Date();
-    await db.groups.create({
+    const group = await db.groups.create({
+      select: groupSelect,
       data: {
         ...details,
         hostUserId: user.id,
@@ -227,7 +265,7 @@ export async function buildApp({
         },
       },
     });
-    return reply.code(200).send();
+    return groupResponse(group);
   });
 
   app.post("/user/logout", async (_request, reply) => {

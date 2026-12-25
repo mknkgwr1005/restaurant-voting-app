@@ -1,12 +1,15 @@
 import styles from "./assets/scss/home.module.scss";
 import { useEffect, useState } from "react";
 import { useAuth } from "./context/auth";
+import { useGroup } from "./context/group";
 import { Home } from "./pages/home";
 import { Login } from "./pages/login";
 import { GroupRegister } from "./pages/groupRegister";
+import { GroupResultPage } from "./pages/groupResult";
 
 export default function App() {
   const { user, authLoading, logout } = useAuth();
+  const { group } = useGroup();
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
 
@@ -37,7 +40,10 @@ export default function App() {
   const path = window.location.pathname;
   if (!user) return <main><Login /></main>;
 
-  if (path === "/group/register") return <GroupRegister hostUserId={user.id} />;
+  if (path === "/group/register") {
+    if (group) return <GroupResultPage groupId={group.groupId} />;
+    return <GroupRegister hostUserId={user.id} onCreated={() => window.scrollTo(0, 0)} />;
+  }
   if (path === "/group/find") {
     return (
       <main className={styles.page}>
