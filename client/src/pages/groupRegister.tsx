@@ -15,9 +15,9 @@ function errorMessage(error: unknown, fallback: string) {
   return fallback;
 }
 
-type Props = { hostUserId: number; onCreated: (groupId: number) => void };
+type Props = { onCreated: (groupId: number) => void };
 
-export function GroupRegister({ hostUserId, onCreated }: Props) {
+export function GroupRegister({ onCreated }: Props) {
   const [members, setMembers] = useState<Member[]>();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
@@ -60,7 +60,6 @@ export function GroupRegister({ hostUserId, onCreated }: Props) {
     setError("");
     try {
       const group = await groupApi.register({
-        hostUserId,
         members: selected,
         groupName: value("groupName"),
         heldAt: heldAt.toISOString(),

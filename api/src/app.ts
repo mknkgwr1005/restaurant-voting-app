@@ -1,4 +1,4 @@
-import Fastify from "fastify";
+import Fastify, { type FastifyRequest, type FastifyReply } from "fastify";
 import cookie from "@fastify/cookie";
 import multipart from "@fastify/multipart";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -39,7 +39,6 @@ const userId = z.int32().positive();
 const dateTime = z.iso.datetime().transform((value) => new Date(value));
 const registration = z.object({
   groupName: z.string().trim().min(1),
-  hostUserId: userId,
   members: z.array(userId),
   heldAt: dateTime,
   expires: dateTime,
@@ -134,7 +133,7 @@ export async function buildApp({
     }
   };
 
-  app.post("/user/register", async (request, reply) => {
+  app.post("/users", async (request, reply) => {
     const invalid = () =>
       reply
         .code(400)
@@ -277,31 +276,21 @@ export async function buildApp({
     });
   });
 
-  app.get("/user/find/membership", async (request, reply) => {
+  app.get("/groups", async (request, reply) => {
     reply.header("Cache-Control", "no-store");
     const user = await currentUser(request.cookies.token);
     if (!user) return reply.code(401).send();
-    const query = z
-      .object({
-        userId: z
-          .string()
-          .regex(/^[1-9]\d*$/)
-          .transform(Number)
-          .pipe(userId),
-      })
-      .safeParse(request.query);
+    const query = z.strictObject({ keyword: z.string().trim().optional() }).safeParse(request.query);
     if (!query.success)
-      return reply.code(400).send({ error: "ユーザーIDを確認してください。" });
-    if (query.data.userId !== user.id)
-      return reply
-        .code(403)
-        .send({ error: "幹事がログインユーザーと一致しません。" });
-
+      return reply.code(400).send({ error: "検索条件を確認してください。" });
+    // Treat LIKE metacharacters as literal search text.
+    const keyword = query.data.keyword?.replace(/[\\%_]/g, "\\$&");
     const db = await database();
     const host = await db.user.findUnique({
       where: { id: user.id },
       select: {
         belongsTo: {
+          where: keyword ? { groupName: { contains: keyword, mode: "insensitive" } } : {},
           select: groupSelect,
           orderBy: [{ expires: "asc" }, { groupId: "asc" }],
         },
@@ -341,6 +330,7 @@ export async function buildApp({
     .regex(/^[1-9]\d*$/)
     .transform(Number)
     .pipe(userId);
+  const groupPath = z.object({ groupId: queryId });
   const denied = "幹事がログインユーザーと一致しません。";
   const clock = () => new Date(now?.() ?? Date.now());
   function statusOf(group: { voteStatus: number; expires: Date }) {
@@ -348,30 +338,15 @@ export async function buildApp({
     return group.voteStatus === 1 || group.expires <= clock() ? 1 : 0;
   }
 
-  app.get("/group/membership", async (request, reply) => {
+  app.get("/groups/:groupId", async (request, reply) => {
     reply.header("Cache-Control", "no-store");
     const user = await currentUser(request.cookies.token);
     if (!user) return reply.code(401).send();
-    const query = z
-      .object({
-        groupId: queryId,
-        detail: z.literal("true").optional(),
-      })
-      .safeParse(request.query);
-    if (!query.success)
+    const path = groupPath.safeParse(request.params);
+    if (!path.success)
       return reply.code(400).send({ error: "グループIDを確認してください。" });
+    const { groupId } = path.data;
     const db = await database();
-    const { groupId, detail } = query.data;
-    if (!detail) {
-      const group = await db.groups.findUnique({
-        where: { groupId },
-        select: groupSelect,
-      });
-      if (!group || group.hostUserId !== user.id)
-        return reply.code(403).send({ error: denied });
-      return groupResponse(group);
-    }
-
     const group = await db.groups.findUnique({
       where: { groupId },
       select: { ...groupSelect, voteStatus: true },
@@ -416,16 +391,19 @@ export async function buildApp({
     };
   });
 
-  app.get("/group/membership/candidates", async (request, reply) => {
+  app.get("/groups/:groupId/restaurants", async (request, reply) => {
     reply.header("Cache-Control", "no-store");
     const user = await currentUser(request.cookies.token);
     if (!user) return reply.code(401).send();
-    const input = z
-      .object({ groupId: queryId, after: queryId.optional() })
-      .safeParse(request.query);
-    if (!input.success)
+    const path = groupPath.safeParse(request.params);
+    const query = z.strictObject({
+      after: queryId.optional(),
+      limit: queryId.default(10),
+    }).safeParse(request.query);
+    if (!path.success || !query.success)
       return reply.code(400).send({ error: "取得条件を確認してください。" });
-    const { groupId, after } = input.data;
+    const { groupId } = path.data;
+    const { after, limit } = query.data;
     const db = await database();
     const group = await db.groups.findFirst({
       where: { groupId, members: { some: { user_id: user.id } } },
@@ -439,10 +417,10 @@ export async function buildApp({
         id: { gt: after ?? 0 },
       },
       orderBy: { id: "asc" },
-      take: 11,
+      take: limit + 1,
       select: { id: true, restaurant_id: true, memo: true, url: true },
     });
-    const page = rows.slice(0, 10);
+    const page = rows.slice(0, limit);
     const restaurants = await db.restaurant.findMany({
       where: { id: { in: page.map((item) => item.restaurant_id) } },
       select: {
@@ -460,7 +438,7 @@ export async function buildApp({
         ...row,
         restaurant: restaurants.find((r) => r.id === row.restaurant_id) ?? null,
       })),
-      next: rows.length > 10 ? page[9].id : null,
+      next: rows.length > limit ? page[limit - 1].id : null,
     };
   });
 
@@ -472,31 +450,21 @@ export async function buildApp({
       budget: true,
       message: true,
     })
-    .extend({ groupId: userId })
-    .strict();
-  const action = z.discriminatedUnion("action", [
-    z.object({ groupId: userId, action: z.literal("close") }).strict(),
-    z
-      .object({
-        groupId: userId,
-        action: z.literal("reopen"),
-        expires: dateTime.optional(),
-      })
-      .strict(),
-    z
-      .object({
-        groupId: userId,
-        action: z.literal("notify"),
-        memberId: userId,
-      })
-      .strict(),
-    z
-      .object({ groupId: userId, action: z.literal("add"), memberId: userId })
-      .strict(),
+    .partial()
+    .strict()
+    .refine(fields => Object.keys(fields).length > 0)
+    .transform(fields => ({ ...fields, action: "edit" as const }));
+  const addMember = z.strictObject({ memberId: userId })
+    .transform(fields => ({ ...fields, action: "add" as const }));
+  const voting = z.discriminatedUnion("action", [
+    z.strictObject({ action: z.literal("close") }),
+    z.strictObject({ action: z.literal("reopen"), expires: dateTime.optional() }),
   ]);
-  type Change =
-    | z.infer<typeof action>
-    | (z.infer<typeof edit> & { action: "edit" });
+  const notify = z.strictObject({
+    groupId: userId, action: z.literal("notify"), memberId: userId,
+  });
+  type PathChange = z.infer<typeof edit> | z.infer<typeof addMember> | z.infer<typeof voting>;
+  type Change = (PathChange & { groupId: number }) | z.infer<typeof notify>;
 
   async function changeGroup(actorId: number, input: Change) {
     const db = await database();
@@ -519,7 +487,8 @@ export async function buildApp({
       let data: Prisma.GroupsUpdateInput;
       switch (input.action) {
         case "edit": {
-          const { heldAt, expires, budget, meetAt, message } = input;
+          const heldAt = input.heldAt ?? group.heldAt;
+          const expires = input.expires ?? group.expires;
           if (
             expires >= heldAt ||
             (expires.getTime() !== group.expires.getTime() &&
@@ -531,9 +500,9 @@ export async function buildApp({
           data = {
             heldAt,
             expires,
-            budget: String(budget),
-            meetAt,
-            message,
+            budget: input.budget === undefined ? group.budget : String(input.budget),
+            meetAt: input.meetAt ?? group.meetAt,
+            message: input.message ?? group.message,
             voteStatus: status,
           };
           break;
@@ -544,8 +513,10 @@ export async function buildApp({
           break;
         case "reopen": {
           if (status !== 1) return conflict;
-          const expires =
-            group.expires > clock() ? group.expires : input.expires;
+          const expired = group.expires <= clock();
+          if (!expired && input.expires)
+            return invalid("期限前は元の締め切り日時を使用してください。");
+          const expires = expired ? input.expires : group.expires;
           if (!expires || expires <= clock() || expires >= group.heldAt)
             return invalid(
               "現在より後、開催日時より前の締め切りを指定してください。",
@@ -596,6 +567,12 @@ export async function buildApp({
           return { code: 200, result: { sent: true } };
         }
       }
+      if (input.action === "close" || input.action === "reopen") {
+        const result = await tx.groups.update({
+          where: { groupId }, data, select: { voteStatus: true, expires: true },
+        });
+        return { code: 200, result };
+      }
       const saved = await tx.groups.update({
         where: { groupId },
         data,
@@ -605,38 +582,41 @@ export async function buildApp({
     });
   }
 
-  for (const operation of ["edit", "action"] as const) {
-    app.post("/group/membership/" + operation, async (request, reply) => {
+  function changeHandler(schema: z.ZodType<PathChange> | typeof notify) {
+    return async (request: FastifyRequest, reply: FastifyReply) => {
       const user = await currentUser(request.cookies.token);
       if (!user) return reply.code(401).send();
-      const parsed =
-        operation === "edit"
-          ? edit
-              .transform((value) => ({ ...value, action: "edit" as const }))
-              .safeParse(request.body)
-          : action.safeParse(request.body);
-      if (!parsed.success)
+      const body = schema.safeParse(request.body);
+      if (!body.success)
         return reply.code(400).send({ error: "入力内容を確認してください。" });
-      const result = await changeGroup(user.id, parsed.data);
-      return reply
-        .code(result.code)
-        .send("error" in result ? { error: result.error } : result.result);
-    });
+      let change: Change;
+      if (body.data.action === "notify") {
+        change = body.data;
+      } else {
+        const path = groupPath.safeParse(request.params);
+        if (!path.success)
+          return reply.code(400).send({ error: "グループIDを確認してください。" });
+        change = { ...body.data, groupId: path.data.groupId };
+      }
+      const result = await changeGroup(user.id, change);
+      return reply.code(result.code).send("error" in result ? { error: result.error } : result.result);
+    };
   }
 
-  app.post("/group/register", async (request, reply) => {
+  app.patch("/groups/:groupId", changeHandler(edit));
+  app.post("/groups/:groupId/members", changeHandler(addMember));
+  app.patch("/groups/:groupId/voting", changeHandler(voting));
+  app.post("/group/membership/action", changeHandler(notify));
+
+  app.post("/groups", async (request, reply) => {
     const user = await currentUser(request.cookies.token);
     if (!user) return reply.code(401).send();
-    const input = registration.safeParse(request.body);
+    const input = registration.strict().safeParse(request.body);
     if (!input.success)
       return reply
         .code(400)
         .send({ error: "グループの入力内容を確認してください。" });
-    const { hostUserId, members, budget, message, ...details } = input.data;
-    if (hostUserId !== user.id)
-      return reply
-        .code(403)
-        .send({ error: "幹事がログインユーザーと一致しません。" });
+    const { members, budget, message, ...details } = input.data;
     if (details.expires <= new Date() || details.expires >= details.heldAt)
       return reply.code(400).send({
         error: "投票締め切りは現在より後、開催日時より前に設定してください。",

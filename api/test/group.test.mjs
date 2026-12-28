@@ -7,7 +7,7 @@ import { buildApp } from "../dist/app.js";
 let app, cookies, saved;
 const future = hours => new Date(Date.now() + hours * 3600000).toISOString();
 const group = {
-  groupName: "食事会", hostUserId: 1, members: [2, 3, 2, 1],
+  groupName: "食事会", members: [2, 3, 2, 1],
   heldAt: future(48), expires: future(24), budget: 3000, meetAt: "駅前",
 };
 
@@ -43,13 +43,13 @@ before(async () => {
 });
 after(() => app.close());
 const register = changes => app.inject({
-  method: "POST", url: "/group/register", cookies, payload: { ...group, ...changes },
+  method: "POST", url: "/groups", cookies, payload: { ...group, ...changes },
 });
 
 test("authentication and host identity", async () => {
   assert.equal((await app.inject("/group/members")).statusCode, 401);
-  assert.equal((await app.inject({ method: "POST", url: "/group/register", payload: group })).statusCode, 401);
-  assert.equal((await register({ hostUserId: 2 })).statusCode, 403);
+  assert.equal((await app.inject({ method: "POST", url: "/groups", payload: group })).statusCode, 401);
+  assert.equal((await register({ hostUserId: 2 })).statusCode, 400);
   assert.deepEqual((await app.inject({ url: "/group/members", cookies })).json(), [{ id: 2, username: "花子" }]);
 });
 
@@ -69,6 +69,7 @@ test("one nested write includes the host and each member once", async () => {
   assert.equal(result.json().groupId, 7);
   assert.equal(result.json().budget, 3000);
   assert.deepEqual(result.json().members.map(m => m.id), [1, 2, 3]);
+  assert.equal(saved.hostUserId, 1);
   assert.equal(saved.budget, "3000");
   assert.equal(saved.participant, 3);
   assert.equal(saved.heldAt.toISOString(), group.heldAt);

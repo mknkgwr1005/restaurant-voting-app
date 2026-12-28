@@ -6,7 +6,7 @@ export type AuthUser = Pick<User, "id" | "email">;
 
 export const authApi = {
   async register(input: FormData) {
-    await apiClient.post("/user/register", input);
+    await apiClient.post("/users", input);
   },
 
   async getMe() {

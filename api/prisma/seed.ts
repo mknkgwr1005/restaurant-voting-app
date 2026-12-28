@@ -63,7 +63,7 @@ async function seed() {
     form.set("password", password);
     form.set("profileImg", new Blob([await avatar(index)], { type: "image/png" }), "avatar.png");
     // 通常の登録APIに画像の保存とパスワードのハッシュ化を任せる。
-    const response = await fetch(origin + "/user/register", {
+    const response = await fetch(origin + "/users", {
       method: "POST", body: form, redirect: "error", signal: AbortSignal.timeout(120000),
     });
     if (response.status !== 200) {

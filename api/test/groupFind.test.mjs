@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { SignJWT } from "jose";
 import { buildApp } from "../dist/app.js";
 
-const path = "/user/find/membership";
+const path = "/groups";
 const members = [1, 2, 3].map(id => ({ user: { id, username: "user" + id } }));
 const rows = [7, 8, 9, 10, 11].map(groupId => ({
   groupId, hostUserId: 1, groupName: "夕食会" + groupId, members: groupId === 11 ? members.slice(0, 1) : members,
@@ -22,6 +22,10 @@ before(async () => {
       user: { async findUnique({ where, select }) {
         assert.deepEqual(where, { id: 1 });
         assert.deepEqual(select.belongsTo.orderBy, [{ expires: "asc" }, { groupId: "asc" }]);
+        if (select.belongsTo.where.groupName) {
+          assert.deepEqual(select.belongsTo.where.groupName, { contains: "Dinner\\%\\_", mode: "insensitive" });
+          return { belongsTo: [] };
+        }
         return { belongsTo: rows };
       } },
       vote: { async findMany({ select, where }) {
@@ -43,14 +47,14 @@ before(async () => {
 after(() => app.close());
 const get = query => app.inject({ url: path + query, cookies });
 
-test("rejects unauthenticated, malformed and mismatched user IDs", async () => {
-  assert.equal((await app.inject(path + "?userId=1")).statusCode, 401);
-  for (const q of ["", "?userId=0", "?userId=1.2", "?userId=1&userId=2", "?userId=2147483648"])
+test("uses the authenticated host and rejects duplicate or unsupported filters", async () => {
+  assert.equal((await app.inject(path)).statusCode, 401);
+  for (const q of ["?userId=2", "?keyword=x&keyword=y"])
     assert.equal((await get(q)).statusCode, 400);
-  assert.equal((await get("?userId=2")).statusCode, 403);
+  assert.deepEqual((await get("?keyword=%20Dinner%25_%20")).json(), []);
 });
 test("progress counts only current members within each group", async () => {
-  const res = await get("?userId=1");
+  const res = await get("");
   assert.equal(res.statusCode, 200);
   assert.equal(res.headers["cache-control"], "no-store");
   const groups = res.json();
@@ -73,7 +77,7 @@ test("empty result, deleted account and database failure", async () => {
       throw new Error("private");
     } } },
   });
-  const request = () => server.inject({ url: path + "?userId=1", cookies: { token } });
+  const request = () => server.inject({ url: path, cookies: { token } });
   try {
     assert.deepEqual((await request()).json(), []);
     assert.equal((await request()).statusCode, 401);

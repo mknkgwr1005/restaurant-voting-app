@@ -36,9 +36,9 @@ async function register(bytes = png, type = "image/png", username = "太郎") {
   body.append("username", username);
   body.append("email", "test@example.org");
   body.append("password", "Test123");
-  const req = new Request("http://localhost/user/register", { method: "POST", body });
+  const req = new Request("http://localhost/users", { method: "POST", body });
   return app.inject({
-    method: "POST", url: "/user/register",
+    method: "POST", url: "/users",
     headers: { "content-type": req.headers.get("content-type") },
     payload: Buffer.from(await req.arrayBuffer()),
   });

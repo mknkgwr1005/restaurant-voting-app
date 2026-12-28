@@ -23,23 +23,9 @@ function schedule(value: string) {
 }
 
 function List({ groups }: { groups: GroupListItem[] }) {
-  const [input, setInput] = useState("");
-  const [keyword, setKeyword] = useState("");
-  const visible = groups.filter(group => group.groupName.toLowerCase().includes(keyword));
   return <>
-    <form role="search" onSubmit={event => {
-      event.preventDefault();
-      setKeyword(input.trim().toLowerCase());
-    }}>
-      <input type="search" aria-label="グループ名" placeholder="グループ名を入力"
-        value={input} onChange={event => {
-          setInput(event.target.value);
-          if (!event.target.value) setKeyword("");
-        }} />
-      <button type="submit">検索</button>
-    </form>
-    {!visible.length && <p role="status">グループが見つかりませんでした</p>}
-    {visible.map(group => <a className={styles.item} key={group.groupId}
+    {!groups.length && <p role="status">グループが見つかりませんでした</p>}
+    {groups.map(group => <a className={styles.item} key={group.groupId}
       href={`/group/?groupID=${group.groupId}`}>
       <strong className={group.votingProgress === "complete" ? undefined : styles.pending}>
         投票締め切り：{date.format(new Date(group.expires))}
@@ -58,13 +44,17 @@ function List({ groups }: { groups: GroupListItem[] }) {
   </>;
 }
 
-export function GroupFind({ userId }: { userId: number }) {
+export function GroupFind() {
+  const [input, setInput] = useState("");
+  const [keyword, setKeyword] = useState("");
   const [data, setData] = useState<GroupListItem[] | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    groupApi.list(userId, signal).then(result => {
+    setFailed(false);
+    setData(null);
+    groupApi.list(keyword, signal).then(result => {
       if (!signal.aborted) setData(result);
     }).catch(error => {
       if (signal.aborted) return;
@@ -73,7 +63,7 @@ export function GroupFind({ userId }: { userId: number }) {
       else setFailed(true);
     });
     return () => controller.abort();
-  }, [userId]);
+  }, [keyword]);
 
 
   return <main className={styles.page}>
@@ -81,6 +71,17 @@ export function GroupFind({ userId }: { userId: number }) {
       <a href="/">戻る</a>
       <h1>作成したグループ一覧</h1>
     </header>
+    <form role="search" onSubmit={event => {
+      event.preventDefault();
+      setKeyword(input.trim());
+    }}>
+      <input type="search" aria-label="グループ名" placeholder="グループ名を入力"
+        value={input} onChange={event => {
+          setInput(event.target.value);
+          if (!event.target.value) setKeyword("");
+        }} />
+      <button type="submit">検索</button>
+    </form>
     {failed ? <p role="alert">エラーが発生しました。時間をおいて再度お試しください</p>
       : !data ? <p role="status">グループを読み込み中…</p>
       : <List groups={data} />}

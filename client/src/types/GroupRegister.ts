@@ -4,7 +4,6 @@ export type Member = Pick<User, "id" | "username">;
 
 export interface GroupRegistration {
   groupName: string;
-  hostUserId: number;
   members: number[];
   heldAt: string;
   expires: string;

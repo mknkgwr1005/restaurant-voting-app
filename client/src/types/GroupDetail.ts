@@ -7,7 +7,7 @@ export interface GroupDetail extends GroupListItem {
   reminder: boolean;
 }
 
-export type GroupEdit = Pick<GroupDetail, "heldAt" | "expires" | "meetAt" | "budget" | "message">;
+export type GroupEdit = Partial<Pick<GroupDetail, "heldAt" | "expires" | "meetAt" | "budget" | "message">>;
 export type GroupAction =
   | { action: "close" }
   | { action: "reopen"; expires?: string }

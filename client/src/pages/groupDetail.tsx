@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { isAxiosError } from "axios";
 import { groupApi } from "../api/group";
 import { FooterNavigation } from "../components/FooterNavigation";
-import type { GroupAction, GroupDetail, Candidate } from "../types/GroupDetail";
+import type { GroupAction, GroupDetail, GroupEdit, Candidate } from "../types/GroupDetail";
 import type { Member } from "../types/GroupRegister";
 import styles from "../assets/scss/groupDetail.module.scss";
 
@@ -182,10 +182,18 @@ export function GroupDetailPage({ groupId, userId }: { groupId: number; userId: 
         if (panel === "reopen") {
           await groupApi.action(groupId, { action: "reopen", expires: instant("expires") });
         } else {
-          await groupApi.edit(groupId, {
-            heldAt: instant("heldAt"), expires: instant("expires"), budget: Number(value("budget")),
-            meetAt: value("meetAt"), message: value("message"),
-          });
+          if (!group) return;
+          const fields: GroupEdit = {};
+          if (value("heldAt") !== jst(group.heldAt)) fields.heldAt = instant("heldAt");
+          if (value("expires") !== jst(group.expires)) fields.expires = instant("expires");
+          if (Number(value("budget")) !== group.budget) fields.budget = Number(value("budget"));
+          if (value("meetAt") !== group.meetAt) fields.meetAt = value("meetAt");
+          if (value("message") !== group.message) fields.message = value("message");
+          if (!Object.keys(fields).length) {
+            show(null);
+            return;
+          }
+          await groupApi.edit(groupId, fields);
         }
       }
       setPanel(null);

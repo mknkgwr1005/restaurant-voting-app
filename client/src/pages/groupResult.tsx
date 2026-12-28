@@ -22,7 +22,7 @@ export function GroupResultPage({ groupId }: { groupId: number }) {
     }
     const controller = new AbortController();
     const { signal } = controller;
-    groupApi.membership(groupId, signal).then(result => {
+    groupApi.detail(groupId, signal).then(result => {
       if (signal.aborted) return;
       if (result.groupId === groupId) setGroup(result);
       else setFailed(true);

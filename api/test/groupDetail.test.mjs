@@ -6,7 +6,7 @@ import { buildApp } from "../dist/app.js";
 
 const secret = randomBytes(32).toString("hex");
 const now = Date.parse("2030-03-01T00:00Z");
-const base = "/group/membership";
+const base = "/groups/7";
 const member = id => ({ user: { id, username: "user" + id } });
 let app, group, votes, notifications;
 const db = {
@@ -15,10 +15,10 @@ const db = {
   groups: {
     findUnique: async ({ where }) => where.groupId === group.groupId ? group : null,
     findFirst: async ({ where }) => group.members.some(m => m.user.id === where.members.some.user_id) ? group : null,
-    update: async ({ data: { members, ...changes } }) => {
+    update: async ({ data: { members, ...changes }, select }) => {
       if (members) group.members.push(member(members.create.user_id));
       Object.assign(group, changes);
-      return group;
+      return select.voteStatus ? { voteStatus: group.voteStatus, expires: group.expires } : group;
     },
   },
   vote: {
@@ -51,16 +51,34 @@ beforeEach(() => {
   notifications = new Map();
 });
 
-async function request(id, suffix, payload) {
+async function request(id, url, payload, method = payload ? "PATCH" : "GET") {
   const token = await new SignJWT({}).setProtectedHeader({ alg: "HS256" })
     .setSubject(String(id)).setExpirationTime("1h").sign(Buffer.from(secret));
-  return app.inject({ url: base + suffix, cookies: { token }, method: payload ? "POST" : "GET", payload });
+  return app.inject({ url, cookies: { token }, method, payload });
 }
-const detail = (id = 1) => request(id, "?groupId=7&detail=true");
-const action = (action, fields = {}, id = 1) => request(id, "/action", { groupId: 7, action, ...fields });
+const detail = (id = 1) => request(id, base);
+function action(action, fields = {}, id = 1) {
+  if (action === "notify")
+    return request(id, "/group/membership/action", { groupId: 7, action, ...fields }, "POST");
+  if (action === "add") return request(id, base + "/members", fields, "POST");
+  return request(id, base + "/voting", { action, ...fields });
+}
+
+test("PATCH preserves omitted fields and rejects empty, extra and conflicting fields", async () => {
+  const result = await request(1, base, { budget: 6000 });
+  assert.equal(result.statusCode, 200);
+  assert.equal(result.json().budget, 6000);
+  assert.equal(result.json().meetAt, "駅前");
+  for (const fields of [{}, { groupId: 8 }, { hostUserId: 3 }, { expires: group.heldAt.toISOString() }])
+    assert.equal((await request(1, base, fields)).statusCode, 400);
+  assert.equal((await request(1, "/groups/0", { budget: 500 })).statusCode, 400);
+  const close = await action("close");
+  assert.deepEqual(close.json(), { voteStatus: 1, expires: group.expires.toISOString() });
+  assert.equal((await action("reopen", { expires: group.expires.toISOString() })).statusCode, 400);
+});
 
 test("only members see details and only the host can manage voting", async () => {
-  assert.equal((await app.inject(base + "?groupId=7&detail=true")).statusCode, 401);
+  assert.equal((await app.inject(base)).statusCode, 401);
   assert.equal((await detail(4)).statusCode, 403);
   assert.equal((await detail(2)).statusCode, 200);
   assert.equal((await action("close", {}, 2)).statusCode, 403);
@@ -105,12 +123,12 @@ test("reminders reach only eligible recipients while voting is open", async () =
 });
 
 test("edits preserve closure and membership additions update the count", async () => {
-  const fields = { groupId: 7, heldAt: group.heldAt.toISOString(), expires: group.expires.toISOString(),
+  const fields = { heldAt: group.heldAt.toISOString(), expires: group.expires.toISOString(),
     budget: 4000, meetAt: "改札", message: "集合" };
-  assert.equal((await request(2, "/edit", fields)).statusCode, 403);
-  assert.equal((await request(1, "/edit", { ...fields, budget: 0 })).statusCode, 400);
+  assert.equal((await request(2, base, fields)).statusCode, 403);
+  assert.equal((await request(1, base, { ...fields, budget: 0 })).statusCode, 400);
   await action("close");
-  assert.equal((await request(1, "/edit", fields)).json().budget, 4000);
+  assert.equal((await request(1, base, fields)).json().budget, 4000);
   assert.equal(group.voteStatus, 1);
   assert.equal((await action("add", { memberId: 4 })).statusCode, 200);
   assert.equal(group.participant, 4);
@@ -118,12 +136,15 @@ test("edits preserve closure and membership additions update the count", async (
 });
 
 test("candidate pages require membership and use a stable cursor", async () => {
-  const url = "/candidates?groupId=7";
+  const url = base + "/restaurants";
+  assert.equal((await request(1, url + "?limit=0")).statusCode, 400);
+  assert.equal((await request(1, url + "?limit=2&limit=3")).statusCode, 400);
+  assert.equal((await request(1, url + "?limit=3")).json().next, 3);
   assert.equal((await request(4, url)).statusCode, 403);
   const first = (await request(2, url)).json();
   assert.equal(first.items[0].restaurant.name, "食堂");
   assert.equal(first.next, 10);
-  const last = (await request(2, url + "&after=10")).json();
+  const last = (await request(2, url + "?after=10")).json();
   assert.deepEqual(last.items.map(x => x.id), [11, 12]);
   assert.equal(last.next, null);
 });

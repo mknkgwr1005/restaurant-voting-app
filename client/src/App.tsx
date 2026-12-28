@@ -56,9 +56,9 @@ export default function App() {
   }
   if (path === "/group/register") {
     if (group) return <GroupResultPage groupId={group.groupId} />;
-    return <GroupRegister hostUserId={user.id} onCreated={() => window.scrollTo(0, 0)} />;
+    return <GroupRegister onCreated={() => window.scrollTo(0, 0)} />;
   }
-  if (path === "/group/find") return <GroupFind userId={user.id} />;
+  if (path === "/group/find") return <GroupFind />;
   if (path === "/group/" || path === "/group") {
     const id = new URLSearchParams(window.location.search).get("groupID");
     return <GroupDetailPage userId={user.id} groupId={Number(id)} />;

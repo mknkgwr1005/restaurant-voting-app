@@ -6,35 +6,36 @@ import type { GroupRegistration, Member } from "../types/GroupRegister";
 
 export const groupApi = {
   async detail(groupId: number, signal: AbortSignal) {
-    return (await apiClient.get<GroupDetail>("/group/membership", {
-      params: { groupId, detail: true }, signal,
+    return (await apiClient.get<GroupDetail>(`/groups/${groupId}`, {
+      signal,
     })).data;
   },
   async candidates(groupId: number, after: number, signal: AbortSignal) {
     return (await apiClient.get<{ items: Candidate[]; next: number | null }>(
-      "/group/membership/candidates", { params: { groupId, after: after || undefined }, signal },
+      `/groups/${groupId}/restaurants`, { params: { limit: 10, after: after || undefined }, signal },
     )).data;
   },
   async edit(groupId: number, fields: GroupEdit) {
-    await apiClient.post("/group/membership/edit", { groupId, ...fields });
+    await apiClient.patch(`/groups/${groupId}`, fields);
   },
   async action(groupId: number, change: GroupAction) {
-    await apiClient.post("/group/membership/action", { groupId, ...change });
+    if (change.action === "add") {
+      await apiClient.post(`/groups/${groupId}/members`, { memberId: change.memberId });
+    } else if (change.action === "notify") {
+      await apiClient.post("/group/membership/action", { groupId, ...change });
+    } else {
+      await apiClient.patch(`/groups/${groupId}/voting`, change);
+    }
   },
-  async list(userId: number, signal: AbortSignal) {
-    return (await apiClient.get<GroupListItem[]>("/user/find/membership", {
-      params: { userId }, signal,
+  async list(keyword: string, signal: AbortSignal) {
+    return (await apiClient.get<GroupListItem[]>("/groups", {
+      params: { keyword: keyword || undefined }, signal,
     })).data;
   },
   async members(signal: AbortSignal) {
     return (await apiClient.get<Member[]>("/group/members", { signal })).data;
   },
   async register(group: GroupRegistration) {
-    return (await apiClient.post<GroupResult>("/group/register", group)).data;
-  },
-  async membership(groupId: number, signal: AbortSignal) {
-    return (await apiClient.get<GroupResult>("/group/membership", {
-      params: { groupId }, signal,
-    })).data;
+    return (await apiClient.post<GroupResult>("/groups", group)).data;
   },
 };
