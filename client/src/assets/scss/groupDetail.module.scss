@@ -1,0 +1,103 @@
+:global(body):has(.page) { margin: 0; background: #faf7f3; }
+.page {
+  max-width: 540px;
+  margin: auto;
+  padding: 14px 6% calc(90px + env(safe-area-inset-bottom));
+  color: #231c1b;
+  font: 14px/1.6 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+  h1, h2 { margin: 0; font-size: 17px; }
+  section { margin-top: 28px; }
+  [role=alert], .summary strong { color: #af251b; }
+  [role=status] { color: #315c49; font-weight: bold; }
+  button:not(nav button), .pill {
+    background: #a33e2b;
+    color: white;
+    padding: 8px 15px;
+    border: 0;
+    border-radius: 24px;
+    font: 600 13px/1.3 system-ui, sans-serif;
+    text-decoration: none;
+    cursor: pointer;
+    flex-shrink: 0;
+    &:disabled { opacity: .55; cursor: default; }
+  }
+  .pill:last-child, header .pill { background: #ca3542; }
+  button.icon:not(nav button) {
+    background: transparent;
+    color: inherit;
+    font-size: 24px;
+    padding: 4px 8px;
+  }
+  input, textarea {
+    box-sizing: border-box;
+    padding: 8px;
+    border: 1px solid #b59185;
+    border-radius: 8px;
+    min-width: 0;
+    width: 100%;
+    font: 16px system-ui, sans-serif;
+  }
+  label { display: block; margin-block: 12px; text-align: left; }
+  form[role=search] {
+    display: flex;
+    border: 1px solid #a33e2b;
+    border-radius: 24px;
+    margin: 20px 0;
+    background: white;
+    input { border: none; border-radius: 24px; padding-inline: 14px; }
+    button { padding-inline: 24px; }
+  }
+  dialog {
+    border: 0;
+    border-radius: 16px;
+    width: min(80vw, 400px);
+    max-height: 75dvh;
+    &::backdrop { background: #231c1b66; }
+  }
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-block: 12px;
+  h2, b { flex: 1; }
+  small { font-size: 11px; text-align: center; }
+}
+.summary {
+  background: #fbe8e2;
+  border-radius: 12px;
+  position: relative;
+  padding: 24px 14px 16px;
+  margin: 0 4% 24px;
+  text-align: center;
+  font-weight: 600;
+  .icon { position: absolute; top: 0; right: 2px; }
+  button { margin: 8px 3px 0; }
+  p { white-space: pre-wrap; font-weight: normal; }
+}
+.avatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: #e2dcd8;
+  font-size: 18px;
+}
+.card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: white;
+  margin-block: 12px;
+  padding: 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  img { width: 32%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; }
+  a { color: inherit; font-size: 16px; }
+}
+@media (max-width: 370px) {
+  .row { gap: 5px; flex-wrap: wrap; }
+  .page .pill { padding-inline: 10px; }
+}

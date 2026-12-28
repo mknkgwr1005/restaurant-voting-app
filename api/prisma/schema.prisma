@@ -84,8 +84,8 @@ model Like {
 }
 
 model Notification {
-  id           Int
-  group_id     Int      @unique 
+  id           Int @default(autoincrement())
+  group_id     Int
   // type: Type
   is_read      Boolean
   created_at   DateTime
@@ -93,6 +93,8 @@ model Notification {
   actorId      Int
   reciepient User @relation("NotificationReciepient",fields:[recipientId],references:[id])
   actor User @relation("NotificationActor", fields: [actorId], references: [id])
+
+  @@unique([group_id, actorId, recipientId])
 }
 
 model Vote {
@@ -107,12 +109,13 @@ model Vote {
 
 model GroupCandidate {
   id               Int    @unique @default(autoincrement())
-  restaurant_id    Int    @unique 
-  group_id         Int    @unique 
+  restaurant_id    Int
+  group_id         Int
   url              String
   memo             String
   added_by_user_id Int
 
+  @@unique([restaurant_id, group_id])
   group Groups @relation(fields: [group_id],references: [groupId])
 }
 

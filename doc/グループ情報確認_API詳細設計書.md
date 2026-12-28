@@ -38,7 +38,7 @@ Groups
 
 | ステータス                | レスポンスボディ                                                   | 発生条件                                                     |
 | ------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------ |
-| 200 OK                    | groupName,hostUserId, members.heldAt,expires,budget,meetAt,message | 検索成功                                                     |
+| 200 OK                    | groupName,hostUserId, members,heldAt,expires,budget,meetAt,message | 検索成功                                                     |
 | 400 Bad Request           | `error` に入力エラーの内容を返す                                   | 必須項目不足、型・日時の不正、メンバーの未選択・不存在など   |
 | 401 Unauthorized          | なし                                                               | 未ログイン、認証情報が無効、ログインユーザーが存在しない場合 |
 | 403 Forbidden             | `{"error":"幹事がログインユーザーと一致しません。"}`               | 幹事IDとログインユーザーIDの不一致                           |

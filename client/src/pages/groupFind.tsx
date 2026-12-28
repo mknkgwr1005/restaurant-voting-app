@@ -3,7 +3,6 @@ import { isAxiosError } from "axios";
 import { groupApi } from "../api/group";
 import { FooterNavigation } from "../components/FooterNavigation";
 import type { GroupListItem } from "../types/GroupList";
-import type { GroupResult } from "../types/GroupResult";
 import styles from "../assets/scss/groupFind.module.scss";
 
 const progressLabels: Record<GroupListItem["votingProgress"], string> = {
@@ -21,21 +20,6 @@ const time = new Intl.DateTimeFormat("ja-JP", {
 function schedule(value: string) {
   const d = new Date(value);
   return date.format(d) + " " + time.format(d);
-}
-
-function Details({ group }: { group: GroupResult }) {
-  return <section>
-    <h2>{group.groupName}</h2>
-    <p>開催日時：{schedule(group.heldAt)}</p>
-    <p>投票締め切り：{schedule(group.expires)}</p>
-    <p>集合場所：{group.meetAt}</p>
-    <p>予算（1人あたり）：{group.budget.toLocaleString("ja-JP")}円</p>
-    {group.message && <p>メッセージ：{group.message}</p>}
-    <h3>メンバー（{group.members.length}人）</h3>
-    <ul>{group.members.map(member =>
-      <li key={member.id}>{member.username}{member.id === group.hostUserId && "（幹事）"}</li>
-    )}</ul>
-  </section>;
 }
 
 function List({ groups }: { groups: GroupListItem[] }) {
@@ -74,16 +58,13 @@ function List({ groups }: { groups: GroupListItem[] }) {
   </>;
 }
 
-export function GroupFind({ userId, detailId }: { userId: number; detailId?: number }) {
-  const [data, setData] = useState<GroupListItem[] | GroupResult | null>(null);
+export function GroupFind({ userId }: { userId: number }) {
+  const [data, setData] = useState<GroupListItem[] | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    const request = detailId === undefined
-      ? groupApi.list(userId, signal)
-      : groupApi.membership(detailId, signal);
-    request.then(result => {
+    groupApi.list(userId, signal).then(result => {
       if (!signal.aborted) setData(result);
     }).catch(error => {
       if (signal.aborted) return;
@@ -92,17 +73,17 @@ export function GroupFind({ userId, detailId }: { userId: number; detailId?: num
       else setFailed(true);
     });
     return () => controller.abort();
-  }, [userId, detailId]);
+  }, [userId]);
 
-  const detail = detailId !== undefined;
+
   return <main className={styles.page}>
     <header>
-      <a href={detail ? "/group/find" : "/"}>戻る</a>
-      <h1>{detail ? "グループ詳細" : "作成したグループ一覧"}</h1>
+      <a href="/">戻る</a>
+      <h1>作成したグループ一覧</h1>
     </header>
     {failed ? <p role="alert">エラーが発生しました。時間をおいて再度お試しください</p>
       : !data ? <p role="status">グループを読み込み中…</p>
-      : Array.isArray(data) ? <List groups={data} /> : <Details group={data} />}
+      : <List groups={data} />}
     <FooterNavigation />
   </main>;
 }

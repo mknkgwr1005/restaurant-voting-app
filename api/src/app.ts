@@ -69,7 +69,16 @@ const lifetime = 86400;
 
 type Options = {
   storage?: ReturnType<typeof profileStorage>;
-  groupDb?: Pick<typeof prisma, "user" | "groups" | "vote">;
+  groupDb?: Pick<
+    typeof prisma,
+    | "user"
+    | "groups"
+    | "vote"
+    | "notification"
+    | "restaurant"
+    | "groupCandidate"
+    | "$transaction"
+  >;
   findUser: (email: string) => Promise<{ id: number; password: string } | null>;
   findProfile: (id: number) => Promise<{ id: number; email: string } | null>;
   registerUser: (
@@ -272,13 +281,21 @@ export async function buildApp({
     reply.header("Cache-Control", "no-store");
     const user = await currentUser(request.cookies.token);
     if (!user) return reply.code(401).send();
-    const query = z.object({
-      userId: z.string().regex(/^[1-9]\d*$/).transform(Number).pipe(userId),
-    }).safeParse(request.query);
+    const query = z
+      .object({
+        userId: z
+          .string()
+          .regex(/^[1-9]\d*$/)
+          .transform(Number)
+          .pipe(userId),
+      })
+      .safeParse(request.query);
     if (!query.success)
       return reply.code(400).send({ error: "ユーザーIDを確認してください。" });
     if (query.data.userId !== user.id)
-      return reply.code(403).send({ error: "幹事がログインユーザーと一致しません。" });
+      return reply
+        .code(403)
+        .send({ error: "幹事がログインユーザーと一致しません。" });
 
     const db = await database();
     const host = await db.user.findUnique({
@@ -294,7 +311,7 @@ export async function buildApp({
     if (!host.belongsTo.length) return [];
 
     const votes = await db.vote.findMany({
-      where: { group_id: { in: host.belongsTo.map(group => group.groupId) } },
+      where: { group_id: { in: host.belongsTo.map((group) => group.groupId) } },
       select: { group_id: true, user_id: true },
     });
     const voters = new Map<number, Set<number>>();
@@ -304,14 +321,32 @@ export async function buildApp({
       voters.set(vote.group_id, ids);
     }
 
-    return host.belongsTo.map(group => {
+    return host.belongsTo.map((group) => {
       const ids = voters.get(group.groupId);
-      const count = group.members.filter(({ user }) => ids?.has(user.id)).length;
-      const votingProgress = count === 0 ? "none"
-        : count === group.members.length ? "complete" : "inProgress";
+      const count = group.members.filter(({ user }) =>
+        ids?.has(user.id),
+      ).length;
+      const votingProgress =
+        count === 0
+          ? "none"
+          : count === group.members.length
+            ? "complete"
+            : "inProgress";
       return { ...groupResponse(group), votingProgress };
     });
   });
+
+  const queryId = z
+    .string()
+    .regex(/^[1-9]\d*$/)
+    .transform(Number)
+    .pipe(userId);
+  const denied = "幹事がログインユーザーと一致しません。";
+  const clock = () => new Date(now?.() ?? Date.now());
+  function statusOf(group: { voteStatus: number; expires: Date }) {
+    if (group.voteStatus === 2) return 2;
+    return group.voteStatus === 1 || group.expires <= clock() ? 1 : 0;
+  }
 
   app.get("/group/membership", async (request, reply) => {
     reply.header("Cache-Control", "no-store");
@@ -319,26 +354,275 @@ export async function buildApp({
     if (!user) return reply.code(401).send();
     const query = z
       .object({
-        groupId: z
-          .string()
-          .regex(/^[1-9]\d*$/)
-          .transform(Number)
-          .pipe(userId),
+        groupId: queryId,
+        detail: z.literal("true").optional(),
       })
       .safeParse(request.query);
     if (!query.success)
       return reply.code(400).send({ error: "グループIDを確認してください。" });
     const db = await database();
+    const { groupId, detail } = query.data;
+    if (!detail) {
+      const group = await db.groups.findUnique({
+        where: { groupId },
+        select: groupSelect,
+      });
+      if (!group || group.hostUserId !== user.id)
+        return reply.code(403).send({ error: denied });
+      return groupResponse(group);
+    }
+
     const group = await db.groups.findUnique({
-      where: { groupId: query.data.groupId },
-      select: groupSelect,
+      where: { groupId },
+      select: { ...groupSelect, voteStatus: true },
     });
-    if (!group || group.hostUserId !== user.id)
-      return reply
-        .code(403)
-        .send({ error: "幹事がログインユーザーと一致しません。" });
-    return groupResponse(group);
+    if (!group || !group.members.some((m) => m.user.id === user.id))
+      return reply.code(403).send({ error: "グループに参加していません。" });
+    const votes = await db.vote.findMany({
+      where: { group_id: groupId },
+      select: { user_id: true },
+    });
+    const voters = new Set(votes.map((v) => v.user_id));
+    const members = group.members.map(({ user }) => ({
+      ...user,
+      hasVoted: voters.has(user.id),
+    }));
+    const count = members.filter((m) => m.hasVoted).length;
+    const voteStatus = statusOf(group);
+    const reminder =
+      user.id !== group.hostUserId &&
+      !voters.has(user.id) &&
+      voteStatus === 0 &&
+      !!(await db.notification.findFirst({
+        where: {
+          group_id: groupId,
+          recipientId: user.id,
+          actorId: group.hostUserId,
+          is_read: false,
+        },
+        select: { id: true },
+      }));
+    return {
+      ...groupResponse(group),
+      members,
+      voteStatus,
+      reminder,
+      votingProgress:
+        count === 0
+          ? "none"
+          : count === members.length
+            ? "complete"
+            : "inProgress",
+    };
   });
+
+  app.get("/group/membership/candidates", async (request, reply) => {
+    reply.header("Cache-Control", "no-store");
+    const user = await currentUser(request.cookies.token);
+    if (!user) return reply.code(401).send();
+    const input = z
+      .object({ groupId: queryId, after: queryId.optional() })
+      .safeParse(request.query);
+    if (!input.success)
+      return reply.code(400).send({ error: "取得条件を確認してください。" });
+    const { groupId, after } = input.data;
+    const db = await database();
+    const group = await db.groups.findFirst({
+      where: { groupId, members: { some: { user_id: user.id } } },
+      select: { hostUserId: true },
+    });
+    if (!group) return reply.code(403).send();
+    const rows = await db.groupCandidate.findMany({
+      where: {
+        group_id: groupId,
+        added_by_user_id: group.hostUserId,
+        id: { gt: after ?? 0 },
+      },
+      orderBy: { id: "asc" },
+      take: 11,
+      select: { id: true, restaurant_id: true, memo: true, url: true },
+    });
+    const page = rows.slice(0, 10);
+    const restaurants = await db.restaurant.findMany({
+      where: { id: { in: page.map((item) => item.restaurant_id) } },
+      select: {
+        id: true,
+        name: true,
+        access: true,
+        budget: true,
+        stars: true,
+        photos: { take: 1, select: { url: true } },
+        genre: { select: { genre: { select: { name: true } } } },
+      },
+    });
+    return {
+      items: page.map((row) => ({
+        ...row,
+        restaurant: restaurants.find((r) => r.id === row.restaurant_id) ?? null,
+      })),
+      next: rows.length > 10 ? page[9].id : null,
+    };
+  });
+
+  const edit = registration
+    .pick({
+      heldAt: true,
+      expires: true,
+      meetAt: true,
+      budget: true,
+      message: true,
+    })
+    .extend({ groupId: userId })
+    .strict();
+  const action = z.discriminatedUnion("action", [
+    z.object({ groupId: userId, action: z.literal("close") }).strict(),
+    z
+      .object({
+        groupId: userId,
+        action: z.literal("reopen"),
+        expires: dateTime.optional(),
+      })
+      .strict(),
+    z
+      .object({
+        groupId: userId,
+        action: z.literal("notify"),
+        memberId: userId,
+      })
+      .strict(),
+    z
+      .object({ groupId: userId, action: z.literal("add"), memberId: userId })
+      .strict(),
+  ]);
+  type Change =
+    | z.infer<typeof action>
+    | (z.infer<typeof edit> & { action: "edit" });
+
+  async function changeGroup(actorId: number, input: Change) {
+    const db = await database();
+    const { groupId } = input;
+    return db.$transaction(async (tx) => {
+      // Lock before checking the current status so two hosts' tabs cannot race.
+      await tx.$queryRaw`SELECT "groupId" FROM "Groups" WHERE "groupId" = ${groupId} AND "hostUserId" = ${actorId} FOR UPDATE`;
+      const group = await tx.groups.findUnique({
+        where: { groupId },
+        select: { ...groupSelect, voteStatus: true },
+      });
+      if (!group || group.hostUserId !== actorId)
+        return { code: 403, error: denied };
+      const status = statusOf(group);
+      const invalid = (error: string) => ({ code: 400, error });
+      const conflict = {
+        code: 409,
+        error: "受付状態が変わりました。画面を更新してください。",
+      };
+      let data: Prisma.GroupsUpdateInput;
+      switch (input.action) {
+        case "edit": {
+          const { heldAt, expires, budget, meetAt, message } = input;
+          if (
+            expires >= heldAt ||
+            (expires.getTime() !== group.expires.getTime() &&
+              expires <= clock())
+          )
+            return invalid(
+              "締め切りは現在より後、開催日時より前に設定してください。",
+            );
+          data = {
+            heldAt,
+            expires,
+            budget: String(budget),
+            meetAt,
+            message,
+            voteStatus: status,
+          };
+          break;
+        }
+        case "close":
+          if (status !== 0) return conflict;
+          data = { voteStatus: 1 };
+          break;
+        case "reopen": {
+          if (status !== 1) return conflict;
+          const expires =
+            group.expires > clock() ? group.expires : input.expires;
+          if (!expires || expires <= clock() || expires >= group.heldAt)
+            return invalid(
+              "現在より後、開催日時より前の締め切りを指定してください。",
+            );
+          data = { voteStatus: 0, expires };
+          break;
+        }
+        case "add": {
+          if (status === 2) return conflict;
+          if (
+            group.members.some((m) => m.user.id === input.memberId) ||
+            !(await tx.user.findUnique({
+              where: { id: input.memberId },
+              select: { id: true },
+            }))
+          )
+            return invalid("追加できないユーザーです。");
+          data = {
+            participant: group.members.length + 1,
+            members: {
+              create: {
+                user_id: input.memberId,
+                role: "member",
+                joined_at: clock(),
+              },
+            },
+          };
+          break;
+        }
+        case "notify": {
+          if (status !== 0) return conflict;
+          const recipientId = input.memberId;
+          if (
+            actorId === recipientId ||
+            !group.members.some((m) => m.user.id === recipientId) ||
+            (await tx.vote.findFirst({
+              where: { group_id: groupId, user_id: recipientId },
+            }))
+          )
+            return invalid("未投票のメンバーを指定してください。");
+          const key = { group_id: groupId, actorId, recipientId };
+          const values = { is_read: false, created_at: clock() };
+          await tx.notification.upsert({
+            where: { group_id_actorId_recipientId: key },
+            create: { ...key, ...values },
+            update: values,
+          });
+          return { code: 200, result: { sent: true } };
+        }
+      }
+      const saved = await tx.groups.update({
+        where: { groupId },
+        data,
+        select: groupSelect,
+      });
+      return { code: 200, result: groupResponse(saved) };
+    });
+  }
+
+  for (const operation of ["edit", "action"] as const) {
+    app.post("/group/membership/" + operation, async (request, reply) => {
+      const user = await currentUser(request.cookies.token);
+      if (!user) return reply.code(401).send();
+      const parsed =
+        operation === "edit"
+          ? edit
+              .transform((value) => ({ ...value, action: "edit" as const }))
+              .safeParse(request.body)
+          : action.safeParse(request.body);
+      if (!parsed.success)
+        return reply.code(400).send({ error: "入力内容を確認してください。" });
+      const result = await changeGroup(user.id, parsed.data);
+      return reply
+        .code(result.code)
+        .send("error" in result ? { error: result.error } : result.result);
+    });
+  }
 
   app.post("/group/register", async (request, reply) => {
     const user = await currentUser(request.cookies.token);

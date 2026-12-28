@@ -1,3 +1,4 @@
+import { GroupDetailPage } from "./pages/groupDetail";
 import { GroupFind } from "./pages/groupFind";
 import styles from "./assets/scss/home.module.scss";
 import { useEffect, useState } from "react";
@@ -43,6 +44,16 @@ export default function App() {
   const path = window.location.pathname;
   if (!user) return <main>{path === "/user/register" ? <Register /> : <Login />}</main>;
 
+  if (path === "/register/restaurant/" || path === "/choose/restaurant") {
+    const id = new URLSearchParams(window.location.search).get("groupId");
+    return <main className={styles.page}>
+      <div>
+        <h1>{path === "/choose/restaurant" ? "お店を選ぶ" : "お店を登録"}</h1>
+        <p>この画面は準備中です。</p>
+        <a href={id && /^[1-9]\d*$/.test(id) ? `/group/?groupID=${id}` : "/group/find"}>戻る</a>
+      </div>
+    </main>;
+  }
   if (path === "/group/register") {
     if (group) return <GroupResultPage groupId={group.groupId} />;
     return <GroupRegister hostUserId={user.id} onCreated={() => window.scrollTo(0, 0)} />;
@@ -50,7 +61,7 @@ export default function App() {
   if (path === "/group/find") return <GroupFind userId={user.id} />;
   if (path === "/group/" || path === "/group") {
     const id = new URLSearchParams(window.location.search).get("groupID");
-    return <GroupFind userId={user.id} detailId={Number(id)} />;
+    return <GroupDetailPage userId={user.id} groupId={Number(id)} />;
   }
 
   return (
