@@ -1,3 +1,4 @@
+import { GroupFind } from "./pages/groupFind";
 import styles from "./assets/scss/home.module.scss";
 import { useEffect, useState } from "react";
 import { useAuth } from "./context/auth";
@@ -46,16 +47,10 @@ export default function App() {
     if (group) return <GroupResultPage groupId={group.groupId} />;
     return <GroupRegister hostUserId={user.id} onCreated={() => window.scrollTo(0, 0)} />;
   }
-  if (path === "/group/find") {
-    return (
-      <main className={styles.page}>
-        <div>
-          <h1>作成したグループを確認</h1>
-          <p>この画面は準備中です。</p>
-          <a href="/">ホームに戻る</a>
-        </div>
-      </main>
-    );
+  if (path === "/group/find") return <GroupFind userId={user.id} />;
+  if (path === "/group/" || path === "/group") {
+    const id = new URLSearchParams(window.location.search).get("groupID");
+    return <GroupFind userId={user.id} detailId={Number(id)} />;
   }
 
   return (

@@ -11,15 +11,23 @@ import type { prisma } from "./prisma.js";
 import type { Prisma } from "./generated/prisma/client.js";
 
 const groupSelect = {
-  groupId: true, groupName: true, hostUserId: true,
-  heldAt: true, expires: true, budget: true, meetAt: true, message: true,
+  groupId: true,
+  groupName: true,
+  hostUserId: true,
+  heldAt: true,
+  expires: true,
+  budget: true,
+  meetAt: true,
+  message: true,
   members: {
     orderBy: { user_id: "asc" },
     select: { user: { select: { id: true, username: true } } },
   },
 } satisfies Prisma.GroupsSelect;
 
-function groupResponse(group: Prisma.GroupsGetPayload<{ select: typeof groupSelect }>) {
+function groupResponse(
+  group: Prisma.GroupsGetPayload<{ select: typeof groupSelect }>,
+) {
   return {
     ...group,
     budget: Number(group.budget),
@@ -28,7 +36,7 @@ function groupResponse(group: Prisma.GroupsGetPayload<{ select: typeof groupSele
 }
 
 const userId = z.int32().positive();
-const dateTime = z.iso.datetime().transform(value => new Date(value));
+const dateTime = z.iso.datetime().transform((value) => new Date(value));
 const registration = z.object({
   groupName: z.string().trim().min(1),
   hostUserId: userId,
@@ -44,11 +52,13 @@ const loginCredentials = z.object({
   email: z.email(),
   password: z.string().regex(/^[a-zA-Z0-9]{1,10}$/),
 });
-const registerCredentials = z.object({
-  username: z.string().trim().min(1).max(20),
-  email: z.email(),
-  password: z.string().regex(/^[a-zA-Z0-9]{1,10}$/),
-}).strict();
+const registerCredentials = z
+  .object({
+    username: z.string().trim().min(1).max(20),
+    email: z.email(),
+    password: z.string().regex(/^[a-zA-Z0-9]{1,10}$/),
+  })
+  .strict();
 const messages = {
   400: "エラーが発生しました。入力値を確かめてください。パスワードは半角英数字１０文字以内です。",
   401: "メールアドレスもしくはパスワードが間違っています。",
@@ -59,7 +69,7 @@ const lifetime = 86400;
 
 type Options = {
   storage?: ReturnType<typeof profileStorage>;
-  groupDb?: Pick<typeof prisma, "user" | "groups">;
+  groupDb?: Pick<typeof prisma, "user" | "groups" | "vote">;
   findUser: (email: string) => Promise<{ id: number; password: string } | null>;
   findProfile: (id: number) => Promise<{ id: number; email: string } | null>;
   registerUser: (
@@ -116,20 +126,31 @@ export async function buildApp({
   };
 
   app.post("/user/register", async (request, reply) => {
-    const invalid = () => reply.code(400).send({ error: "入力内容とプロフィール画像を確認してください。" });
+    const invalid = () =>
+      reply
+        .code(400)
+        .send({ error: "入力内容とプロフィール画像を確認してください。" });
     if (!request.isMultipart()) return invalid();
     const fields: Record<string, unknown> = Object.create(null);
     let file: Buffer | undefined;
     let mime = "";
     try {
-      const limits = { files: 1, fields: 3, parts: 4, fileSize: imageLimit + 1, fieldSize: 1024 };
+      const limits = {
+        files: 1,
+        fields: 3,
+        parts: 4,
+        fileSize: imageLimit + 1,
+        fieldSize: 1024,
+      };
       for await (const part of request.parts({ limits })) {
         if (part.type === "file") {
           if (part.fieldname !== "profileImg" || file) return invalid();
           file = await part.toBuffer();
           mime = part.mimetype;
           if (file.length > imageLimit || part.file.truncated)
-            return reply.code(413).send({ error: "画像は5MB以下にしてください。" });
+            return reply
+              .code(413)
+              .send({ error: "画像は5MB以下にしてください。" });
         } else {
           if (part.valueTruncated || part.fieldnameTruncated) return invalid();
           fields[part.fieldname] = part.value;
@@ -147,7 +168,8 @@ export async function buildApp({
       return reply.code(429).send({ error: messages[429] });
     const image = await prepareImage(file, mime);
     if (!image) return invalid();
-    if (!storage) return reply.code(503).send({ error: "画像保存の設定が必要です。" });
+    if (!storage)
+      return reply.code(503).send({ error: "画像保存の設定が必要です。" });
     const path = randomUUID() + ".webp";
     const passwordHash = await hash(password);
     try {
@@ -166,7 +188,9 @@ export async function buildApp({
         console.error("プロフィール画像の削除に失敗しました。", path);
       }
       if (err instanceof Object && "code" in err && err.code === "P2002")
-        return reply.code(401).send({ error: "このメールアドレスはすでに登録されています。" });
+        return reply
+          .code(401)
+          .send({ error: "このメールアドレスはすでに登録されています。" });
       throw err;
     }
   });
@@ -244,13 +268,64 @@ export async function buildApp({
     });
   });
 
-  app.get("/group/membership", async (request, reply) => {
+  app.get("/user/find/membership", async (request, reply) => {
     reply.header("Cache-Control", "no-store");
     const user = await currentUser(request.cookies.token);
     if (!user) return reply.code(401).send();
     const query = z.object({
-      groupId: z.string().regex(/^[1-9]\d*$/).transform(Number).pipe(userId),
+      userId: z.string().regex(/^[1-9]\d*$/).transform(Number).pipe(userId),
     }).safeParse(request.query);
+    if (!query.success)
+      return reply.code(400).send({ error: "ユーザーIDを確認してください。" });
+    if (query.data.userId !== user.id)
+      return reply.code(403).send({ error: "幹事がログインユーザーと一致しません。" });
+
+    const db = await database();
+    const host = await db.user.findUnique({
+      where: { id: user.id },
+      select: {
+        belongsTo: {
+          select: groupSelect,
+          orderBy: [{ expires: "asc" }, { groupId: "asc" }],
+        },
+      },
+    });
+    if (!host) return reply.code(401).send();
+    if (!host.belongsTo.length) return [];
+
+    const votes = await db.vote.findMany({
+      where: { group_id: { in: host.belongsTo.map(group => group.groupId) } },
+      select: { group_id: true, user_id: true },
+    });
+    const voters = new Map<number, Set<number>>();
+    for (const vote of votes) {
+      const ids = voters.get(vote.group_id) ?? new Set<number>();
+      ids.add(vote.user_id);
+      voters.set(vote.group_id, ids);
+    }
+
+    return host.belongsTo.map(group => {
+      const ids = voters.get(group.groupId);
+      const count = group.members.filter(({ user }) => ids?.has(user.id)).length;
+      const votingProgress = count === 0 ? "none"
+        : count === group.members.length ? "complete" : "inProgress";
+      return { ...groupResponse(group), votingProgress };
+    });
+  });
+
+  app.get("/group/membership", async (request, reply) => {
+    reply.header("Cache-Control", "no-store");
+    const user = await currentUser(request.cookies.token);
+    if (!user) return reply.code(401).send();
+    const query = z
+      .object({
+        groupId: z
+          .string()
+          .regex(/^[1-9]\d*$/)
+          .transform(Number)
+          .pipe(userId),
+      })
+      .safeParse(request.query);
     if (!query.success)
       return reply.code(400).send({ error: "グループIDを確認してください。" });
     const db = await database();
@@ -259,7 +334,9 @@ export async function buildApp({
       select: groupSelect,
     });
     if (!group || group.hostUserId !== user.id)
-      return reply.code(403).send({ error: "幹事がログインユーザーと一致しません。" });
+      return reply
+        .code(403)
+        .send({ error: "幹事がログインユーザーと一致しません。" });
     return groupResponse(group);
   });
 
@@ -268,12 +345,18 @@ export async function buildApp({
     if (!user) return reply.code(401).send();
     const input = registration.safeParse(request.body);
     if (!input.success)
-      return reply.code(400).send({ error: "グループの入力内容を確認してください。" });
+      return reply
+        .code(400)
+        .send({ error: "グループの入力内容を確認してください。" });
     const { hostUserId, members, budget, message, ...details } = input.data;
     if (hostUserId !== user.id)
-      return reply.code(403).send({ error: "幹事がログインユーザーと一致しません。" });
+      return reply
+        .code(403)
+        .send({ error: "幹事がログインユーザーと一致しません。" });
     if (details.expires <= new Date() || details.expires >= details.heldAt)
-      return reply.code(400).send({ error: "投票締め切りは現在より後、開催日時より前に設定してください。" });
+      return reply.code(400).send({
+        error: "投票締め切りは現在より後、開催日時より前に設定してください。",
+      });
 
     const ids = [...new Set([user.id, ...members])];
     if (ids.length < 2)
@@ -281,7 +364,9 @@ export async function buildApp({
     const db = await database();
     const count = await db.user.count({ where: { id: { in: ids } } });
     if (count !== ids.length)
-      return reply.code(400).send({ error: "存在しないメンバーが含まれています。" });
+      return reply
+        .code(400)
+        .send({ error: "存在しないメンバーが含まれています。" });
 
     const joined_at = new Date();
     const group = await db.groups.create({
@@ -294,8 +379,10 @@ export async function buildApp({
         message: message ?? "",
         voteStatus: 0,
         members: {
-          create: ids.map(user_id => ({
-            user_id, joined_at, role: user_id === user.id ? "host" : "member",
+          create: ids.map((user_id) => ({
+            user_id,
+            joined_at,
+            role: user_id === user.id ? "host" : "member",
           })),
         },
       },
